@@ -16,6 +16,7 @@ export interface PasswordVault {
 }
 
 export interface User {
-  hashedMasterPassword: string;
+  /** Only on accounts from before version 2, removed at their next login */
+  hashedMasterPassword?: string;
   createdAt: number;
 }

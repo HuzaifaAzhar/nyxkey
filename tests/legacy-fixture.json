@@ -1,0 +1,18 @@
+{
+  "password": "Legacy#Pass1",
+  "hash": "c0ff80c0ad7c313a0048d224ab0986a131dc5af5fbc73cc9145426a53620f44d",
+  "vault": {
+    "entries": [
+      {
+        "id": "1",
+        "title": "Mail",
+        "username": "me",
+        "password": "pä$$ 🔑",
+        "createdAt": 1,
+        "updatedAt": 1
+      }
+    ],
+    "lastModified": 1
+  },
+  "encrypted": "U2FsdGVkX19TtQ4g1JVLv7/cyHS3IiKSaKL/QA56gVFsoPtrQ4m6BkqdaPFSOTvWdS1f8IibsuZx1kt6NNVx7rR3wDZD21RmpuTHkPQ3I/2BTsKQWSvZ+LX/rNu78mpyRmzV8RtdolzxVsO7cAsq0bxpnXrln2NRVJnbeP0Ot9t+0WIi/Vrsrm9T5tcOJ2sd"
+}

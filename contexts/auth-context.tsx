@@ -1,4 +1,5 @@
 import { StorageService } from "@/services/storage";
+import { clearKeyCache } from "@/utils/encryption";
 import { router } from "expo-router";
 import React, {
     createContext,
@@ -78,6 +79,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = () => {
+    clearKeyCache();
     setIsAuthenticated(false);
     setMasterPassword(null);
     router.replace("/auth");

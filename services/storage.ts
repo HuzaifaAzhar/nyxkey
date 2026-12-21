@@ -1,5 +1,11 @@
-import { PasswordEntry, PasswordVault, User } from "@/types/password";
-import { decryptData, encryptData, hashPassword } from "@/utils/encryption";
+import type { PasswordEntry, PasswordVault, User } from "@/types/password";
+import {
+  clearKeyCache,
+  decryptData,
+  encryptData,
+  isLegacyData,
+  legacyHashPassword,
+} from "@/utils/encryption";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 
@@ -17,21 +23,17 @@ export class StorageService {
    */
   static async createUser(masterPassword: string): Promise<void> {
     try {
-      const hashedMasterPassword = hashPassword(masterPassword);
-      const user: User = {
-        hashedMasterPassword,
-        createdAt: Date.now(),
-      };
-
-      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
-
-      // Initialize empty vault
+      // Save the vault first: the password is checked by decrypting it, so an
+      // account must never exist without one
       const emptyVault: PasswordVault = {
         entries: [],
         lastModified: Date.now(),
       };
 
       await this.saveVault(emptyVault, masterPassword);
+
+      const user: User = { createdAt: Date.now() };
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
 
       // Enable data protection to prevent external clearing
       await this.enableDataProtection();
@@ -55,7 +57,8 @@ export class StorageService {
   }
 
   /**
-   * Verifies the master password
+   * Verifies the master password by decrypting the vault with it. Accounts
+   * from before version 2 are checked against their stored hash, then upgraded.
    */
   static async verifyMasterPassword(masterPassword: string): Promise<boolean> {
     try {
@@ -63,12 +66,57 @@ export class StorageService {
       if (!userJson) return false;
 
       const user: User = JSON.parse(userJson);
-      const hashedInput = hashPassword(masterPassword);
+      if (user.hashedMasterPassword) {
+        if (legacyHashPassword(masterPassword) !== user.hashedMasterPassword) {
+          return false;
+        }
+        await this.upgradeLegacyAccount(user, masterPassword);
+        return true;
+      }
 
-      return hashedInput === user.hashedMasterPassword;
+      const encryptedVault = await SecureStore.getItemAsync(VAULT_KEY);
+      if (!encryptedVault) return false;
+
+      try {
+        await decryptData(encryptedVault, masterPassword);
+        return true;
+      } catch {
+        return false;
+      }
     } catch (error) {
       console.error("Error verifying password:", error);
       return false;
+    }
+  }
+
+  /**
+   * Re-encrypts a vault from before version 2, then removes the stored password
+   * hash. If any step fails the old data stays usable and the upgrade is tried
+   * again at the next login.
+   */
+  private static async upgradeLegacyAccount(
+    user: User,
+    masterPassword: string,
+  ): Promise<void> {
+    try {
+      const stored = await SecureStore.getItemAsync(VAULT_KEY);
+      if (!stored || isLegacyData(stored)) {
+        const vaultJson = stored
+          ? await decryptData(stored, masterPassword)
+          : JSON.stringify({ entries: [], lastModified: Date.now() });
+        const upgraded = await encryptData(vaultJson, masterPassword);
+
+        // Never replace the old vault with something that can't be read back
+        if ((await decryptData(upgraded, masterPassword)) !== vaultJson) {
+          throw new Error("Upgraded vault does not match the original");
+        }
+        await SecureStore.setItemAsync(VAULT_KEY, upgraded);
+      }
+
+      const upgradedUser: User = { createdAt: user.createdAt };
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(upgradedUser));
+    } catch (error) {
+      console.error("Error upgrading account:", error);
     }
   }
 
@@ -81,7 +129,7 @@ export class StorageService {
   ): Promise<void> {
     try {
       const vaultJson = JSON.stringify(vault);
-      const encryptedVault = encryptData(vaultJson, masterPassword);
+      const encryptedVault = await encryptData(vaultJson, masterPassword);
       await SecureStore.setItemAsync(VAULT_KEY, encryptedVault);
     } catch (error) {
       console.error("Error saving vault:", error);
@@ -104,7 +152,7 @@ export class StorageService {
         };
       }
 
-      const decryptedVault = decryptData(encryptedVault, masterPassword);
+      const decryptedVault = await decryptData(encryptedVault, masterPassword);
       return JSON.parse(decryptedVault);
     } catch (error) {
       console.error("Error loading vault:", error);
@@ -196,7 +244,7 @@ export class StorageService {
       const vault = await this.loadVault(masterPassword);
       const vaultJson = JSON.stringify(vault, null, 2);
       // Encrypt the entire export with master password for additional security
-      const encryptedExport = encryptData(vaultJson, masterPassword);
+      const encryptedExport = await encryptData(vaultJson, masterPassword);
       return encryptedExport;
     } catch (error) {
       console.error("Error exporting vault:", error);
@@ -217,7 +265,10 @@ export class StorageService {
       // First, decrypt the export (which was encrypted with the import password)
       let decryptedVaultJson: string;
       try {
-        decryptedVaultJson = decryptData(encryptedVaultJson, importPassword);
+        decryptedVaultJson = await decryptData(
+          encryptedVaultJson,
+          importPassword,
+        );
       } catch (error) {
         throw new Error("Wrong master password or invalid backup file");
       }
@@ -326,6 +377,7 @@ export class StorageService {
       // Clear all secure data
       await SecureStore.deleteItemAsync(USER_KEY);
       await SecureStore.deleteItemAsync(VAULT_KEY);
+      clearKeyCache();
 
       // Clear biometric data
       await AsyncStorage.removeItem("biometric_enabled");
