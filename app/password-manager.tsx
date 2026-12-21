@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/brand-mark";
 import { useAuth } from "@/contexts/auth-context";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 import { StorageService } from "@/services/storage";
@@ -88,7 +89,7 @@ export default function PasswordManagerScreen() {
       await loadEntries();
       resetForm();
       setIsAddModalVisible(false);
-      Alert.alert("Success", "Password added successfully");
+      Alert.alert("Saved", "Login added to your vault");
     } catch (error) {
       Alert.alert("Error", "Failed to add password");
     }
@@ -115,7 +116,7 @@ export default function PasswordManagerScreen() {
       resetForm();
       setIsEditModalVisible(false);
       setSelectedEntry(null);
-      Alert.alert("Success", "Password updated successfully");
+      Alert.alert("Saved", "Login updated");
     } catch (error) {
       Alert.alert("Error", "Failed to update password");
     }
@@ -125,8 +126,8 @@ export default function PasswordManagerScreen() {
     if (!masterPassword) return;
 
     Alert.alert(
-      "Confirm Delete",
-      "Are you sure you want to delete this password?",
+      "Delete this login?",
+      "It will be permanently removed from your vault.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -136,7 +137,7 @@ export default function PasswordManagerScreen() {
             try {
               await StorageService.deleteEntry(id, masterPassword);
               await loadEntries();
-              Alert.alert("Success", "Password deleted successfully");
+              Alert.alert("Deleted", "Login removed from your vault");
             } catch (error) {
               Alert.alert("Error", "Failed to delete password");
             }
@@ -204,7 +205,7 @@ export default function PasswordManagerScreen() {
     >
       <View style={styles.modalHeader}>
         <Text style={[styles.modalTitle, { color: colors.text }]}>
-          {isEdit ? "Edit Password" : "Add Password"}
+          {isEdit ? "Edit login" : "Add login"}
         </Text>
         <TouchableOpacity
           onPress={() => {
@@ -350,6 +351,7 @@ export default function PasswordManagerScreen() {
             styles.modalButton,
             styles.cancelButton,
             {
+              borderWidth: 1,
               backgroundColor: colors.inputBackground,
               borderColor: colors.inputBorder,
             },
@@ -388,12 +390,16 @@ export default function PasswordManagerScreen() {
     <View
       style={[
         styles.entryCard,
-        { backgroundColor: colors.cardBackground, shadowColor: colors.shadow },
+        { backgroundColor: colors.cardBackground },
       ]}
     >
       <View style={styles.entryHeader}>
         <View style={styles.entryTitleContainer}>
-          <Ionicons name="key" size={24} color={colors.iconColor} />
+          <View style={[styles.monogram, { backgroundColor: colors.tint }]}>
+            <Text style={[styles.monogramText, { color: colors.iconColor }]}>
+              {Array.from(item.title.trim())[0]?.toUpperCase()}
+            </Text>
+          </View>
           <View style={styles.entryTextContainer}>
             <Text style={[styles.entryTitle, { color: colors.text }]}>
               {item.title}
@@ -420,7 +426,7 @@ export default function PasswordManagerScreen() {
               <Text
                 style={[styles.entryCategory, { color: colors.textSecondary }]}
               >
-                📁 {item.category}
+                {item.category}
               </Text>
             )}
           </View>
@@ -447,7 +453,7 @@ export default function PasswordManagerScreen() {
             onPress={() => copyToClipboard(item.website!, "Website")}
           >
             <Text style={[styles.entryWebsite, { color: colors.iconColor }]}>
-              🌐 {item.website}
+              {item.website}
             </Text>
           </TouchableOpacity>
         )}
@@ -480,7 +486,7 @@ export default function PasswordManagerScreen() {
 
         {item.notes && (
           <Text style={[styles.entryNotes, { color: colors.textSecondary }]}>
-            📝 {item.notes}
+            {item.notes}
           </Text>
         )}
       </View>
@@ -496,23 +502,26 @@ export default function PasswordManagerScreen() {
         style={[
           styles.header,
           {
-            backgroundColor: colors.cardBackground,
             borderBottomColor: colors.border,
           },
         ]}
       >
         <Text style={[styles.headerTitle, { color: colors.text }]}>
-          My Passwords
+          Vault
         </Text>
         <View style={styles.headerActions}>
           <TouchableOpacity
             onPress={() => router.push("/settings")}
+            accessibilityLabel="Settings"
             style={styles.headerButton}
           >
             <Ionicons name="settings" size={24} color={colors.iconColor} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={logout} style={styles.headerButton}>
-            <Ionicons name="log-out" size={24} color={colors.iconSecondary} />
+          <TouchableOpacity onPress={logout}
+            style={styles.headerButton}
+            accessibilityLabel="Lock vault"
+          >
+            <Ionicons name="lock-closed" size={24} color={colors.iconColor} />
           </TouchableOpacity>
         </View>
       </View>
@@ -531,7 +540,7 @@ export default function PasswordManagerScreen() {
           style={[styles.searchInput, { color: colors.text }]}
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search passwords..."
+          placeholder="Search your vault"
           placeholderTextColor={colors.placeholderText}
         />
       </View>
@@ -543,18 +552,16 @@ export default function PasswordManagerScreen() {
         contentContainerStyle={styles.listContainer}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Ionicons
-              name="lock-closed"
-              size={80}
-              color={colors.textTertiary}
-            />
+            {!searchQuery && <BrandMark size={72} />}
             <Text style={[styles.emptyText, { color: colors.text }]}>
-              No passwords saved yet
+              {searchQuery ? "No matching logins" : "Your vault is empty"}
             </Text>
             <Text
               style={[styles.emptySubtext, { color: colors.textSecondary }]}
             >
-              Tap the + button to add your first password
+              {searchQuery
+                ? "Try a different title, username or website"
+                : "Tap + to add your first login"}
             </Text>
           </View>
         }
@@ -563,6 +570,7 @@ export default function PasswordManagerScreen() {
       <TouchableOpacity
         style={[styles.fab, { backgroundColor: colors.primary }]}
         onPress={() => setIsAddModalVisible(true)}
+        accessibilityLabel="Add login"
       >
         <Ionicons name="add" size={32} color={colors.buttonText} />
       </TouchableOpacity>
@@ -611,21 +619,16 @@ export default function PasswordManagerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     padding: 20,
-    backgroundColor: "white",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 32,
     fontWeight: "bold",
-    color: "#333",
   },
   headerActions: {
     flexDirection: "row",
@@ -637,15 +640,10 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "white",
-    margin: 16,
+    marginHorizontal: 16,
+    borderWidth: 1,
     padding: 12,
-    borderRadius: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    borderRadius: 14,
   },
   searchInput: {
     flex: 1,
@@ -656,15 +654,9 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   entryCard: {
-    backgroundColor: "white",
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   entryHeader: {
     flexDirection: "row",
@@ -676,6 +668,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flex: 1,
   },
+  monogram: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  monogramText: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
   entryTextContainer: {
     marginLeft: 12,
     flex: 1,
@@ -683,11 +686,9 @@ const styles = StyleSheet.create({
   entryTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#333",
   },
   entryUsername: {
     fontSize: 14,
-    color: "#666",
     marginTop: 4,
   },
   usernameRow: {
@@ -701,7 +702,6 @@ const styles = StyleSheet.create({
   },
   entryCategory: {
     fontSize: 12,
-    color: "#4A90E2",
     marginTop: 4,
   },
   entryActions: {
@@ -712,13 +712,10 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   entryDetails: {
-    borderTopWidth: 1,
-    borderTopColor: "#f0f0f0",
-    paddingTop: 12,
+    marginLeft: 52,
   },
   entryWebsite: {
     fontSize: 14,
-    color: "#4A90E2",
     marginBottom: 8,
   },
   passwordContainer: {
@@ -728,20 +725,16 @@ const styles = StyleSheet.create({
   },
   passwordLabel: {
     fontSize: 14,
-    color: "#666",
   },
   passwordText: {
     fontSize: 14,
-    color: "#333",
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
     marginRight: 8,
     flex: 1,
   },
   entryNotes: {
     fontSize: 13,
-    color: "#999",
     marginTop: 8,
-    fontStyle: "italic",
   },
   emptyContainer: {
     alignItems: "center",
@@ -750,12 +743,10 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    color: "#999",
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 14,
-    color: "#ccc",
     marginTop: 8,
   },
   fab: {
@@ -765,18 +756,11 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#4A90E2",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 8,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -785,8 +769,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 500,
     maxHeight: "90%",
-    backgroundColor: "white",
-    borderRadius: 12,
+    borderRadius: 18,
     overflow: "hidden",
   },
   modalContent: {
@@ -799,9 +782,8 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   modalTitle: {
-    fontSize: 24,
+    fontSize: 32,
     fontWeight: "bold",
-    color: "#333",
   },
   modalCloseButton: {
     padding: 4,
@@ -809,17 +791,14 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#666",
     marginBottom: 8,
     marginTop: 12,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
     fontSize: 16,
-    backgroundColor: "#f9f9f9",
   },
   passwordInputContainer: {
     flexDirection: "row",
@@ -835,8 +814,7 @@ const styles = StyleSheet.create({
   generateButton: {
     marginLeft: 8,
     padding: 12,
-    backgroundColor: "#f0f8ff",
-    borderRadius: 8,
+    borderRadius: 14,
   },
   textArea: {
     height: 100,
@@ -852,24 +830,20 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: "center",
   },
   cancelButton: {
-    backgroundColor: "#f0f0f0",
     marginRight: 8,
   },
   saveButton: {
-    backgroundColor: "#4A90E2",
     marginLeft: 8,
   },
   cancelButtonText: {
-    color: "#666",
     fontSize: 16,
     fontWeight: "600",
   },
   saveButtonText: {
-    color: "white",
     fontSize: 16,
     fontWeight: "600",
   },

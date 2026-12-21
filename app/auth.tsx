@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/brand-mark";
 import { useAuth } from "@/contexts/auth-context";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 import { BiometricService } from "@/services/biometric";
@@ -8,6 +9,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -18,6 +20,34 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const REQUIREMENTS = [
+  { label: "8 or more characters", met: (p: string) => p.length >= 8 },
+  { label: "An uppercase letter", met: (p: string) => /[A-Z]/.test(p) },
+  { label: "A lowercase letter", met: (p: string) => /[a-z]/.test(p) },
+  { label: "A number", met: (p: string) => /[0-9]/.test(p) },
+  {
+    label: "A symbol",
+    met: (p: string) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(p),
+  },
+];
+
+const confirmReplaceVault = () =>
+  new Promise<boolean>((resolve) => {
+    Alert.alert(
+      "Replace your vault?",
+      "This phone already has a vault. Creating a new one permanently deletes every login in it.",
+      [
+        { text: "Keep my vault", style: "cancel", onPress: () => resolve(false) },
+        {
+          text: "Delete and replace",
+          style: "destructive",
+          onPress: () => resolve(true),
+        },
+      ],
+      { onDismiss: () => resolve(false) },
+    );
+  });
 
 export default function AuthScreen() {
   const { hasAccount, login, signup } = useAuth();
@@ -121,6 +151,8 @@ export default function AuthScreen() {
         Alert.alert("Error", "Passwords do not match");
         return;
       }
+
+      if (hasAccount && !(await confirmReplaceVault())) return;
     }
 
     setIsLoading(true);
@@ -177,30 +209,22 @@ export default function AuthScreen() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
-            <Ionicons
-              name="shield-checkmark"
-              size={80}
-              color={colors.primary}
+            <BrandMark size={96} />
+            <Image
+              source={require("@/assets/images/wordmark.png")}
+              style={styles.wordmark}
+              tintColor={colors.text}
+              resizeMode="contain"
+              accessibilityLabel="Nyxkey"
             />
-            <Text style={[styles.title, { color: colors.text }]}>
-              SecurePass
-            </Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              {isSignupMode ? "Create your secure vault" : "Welcome back!"}
+              {isSignupMode ? "Create your vault" : "Your vault is locked"}
             </Text>
           </View>
 
-          <View
-            style={[
-              styles.form,
-              {
-                backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
-              },
-            ]}
-          >
+          <View>
             <Text style={[styles.label, { color: colors.text }]}>
-              Master Password
+              Master password
             </Text>
             <View style={styles.passwordContainer}>
               <TextInput
@@ -235,7 +259,7 @@ export default function AuthScreen() {
             {isSignupMode && (
               <>
                 <Text style={[styles.label, { color: colors.text }]}>
-                  Confirm Password
+                  Confirm master password
                 </Text>
                 <View style={styles.passwordContainer}>
                   <TextInput
@@ -249,7 +273,7 @@ export default function AuthScreen() {
                     ]}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
-                    placeholder="Confirm your master password"
+                    placeholder="Enter it again"
                     placeholderTextColor={colors.placeholderText}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
@@ -257,60 +281,27 @@ export default function AuthScreen() {
                   />
                 </View>
 
-                <View
-                  style={[
-                    styles.requirements,
-                    { backgroundColor: colors.primary + "15" },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.requirementsTitle,
-                      { color: colors.primary },
-                    ]}
-                  >
-                    Password Requirements:
-                  </Text>
-                  <Text
-                    style={[
-                      styles.requirementText,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    • At least 8 characters
-                  </Text>
-                  <Text
-                    style={[
-                      styles.requirementText,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    • One uppercase letter
-                  </Text>
-                  <Text
-                    style={[
-                      styles.requirementText,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    • One lowercase letter
-                  </Text>
-                  <Text
-                    style={[
-                      styles.requirementText,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    • One number
-                  </Text>
-                  <Text
-                    style={[
-                      styles.requirementText,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    • One special character
-                  </Text>
+                <View style={styles.requirements}>
+                  {REQUIREMENTS.map(({ label, met }) => {
+                    const done = met(password);
+                    return (
+                      <View key={label} style={styles.requirement}>
+                        <Ionicons
+                          name={done ? "checkmark-circle" : "ellipse-outline"}
+                          size={18}
+                          color={done ? colors.success : colors.textTertiary}
+                        />
+                        <Text
+                          style={[
+                            styles.requirementText,
+                            { color: done ? colors.text : colors.textSecondary },
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </View>
+                    );
+                  })}
                 </View>
               </>
             )}
@@ -324,12 +315,12 @@ export default function AuthScreen() {
               onPress={handleAuth}
               disabled={isLoading}
             >
-              <Text style={styles.buttonText}>
+              <Text style={[styles.buttonText, { color: colors.buttonText }]}>
                 {isLoading
                   ? "Please wait..."
                   : isSignupMode
-                    ? "Create Account"
-                    : "Login"}
+                    ? "Create vault"
+                    : "Unlock"}
               </Text>
             </TouchableOpacity>
 
@@ -348,31 +339,31 @@ export default function AuthScreen() {
                   color={colors.primary}
                 />
                 <Text style={[styles.biometricText, { color: colors.primary }]}>
-                  Use Biometric Login
+                  Unlock with biometrics
                 </Text>
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              style={styles.toggleButton}
-              onPress={() => {
-                setIsSignupMode(!isSignupMode);
-                setPassword("");
-                setConfirmPassword("");
-              }}
-            >
-              <Text style={[styles.toggleText, { color: colors.primary }]}>
-                {isSignupMode
-                  ? "Already have an account? Login"
-                  : hasAccount
-                    ? "Need to create a new account? Signup"
-                    : "Create an account? Signup"}
-              </Text>
-            </TouchableOpacity>
+            {hasAccount && (
+              <TouchableOpacity
+                style={styles.toggleButton}
+                onPress={() => {
+                  setIsSignupMode(!isSignupMode);
+                  setPassword("");
+                  setConfirmPassword("");
+                }}
+              >
+                <Text style={[styles.toggleText, { color: colors.primary }]}>
+                  {isSignupMode
+                    ? "Back to unlock"
+                    : "Start over with a new vault"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
-            <Text style={styles.warningText}>
-              ⚠️ Your master password cannot be recovered. Make sure you
-              remember it!
+            <Text style={[styles.warningText, { color: colors.textSecondary }]}>
+              Nobody can recover your master password, so keep it somewhere
+              safe.
             </Text>
           </View>
         </ScrollView>
@@ -384,46 +375,31 @@ export default function AuthScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   container: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    padding: 20,
+    padding: 24,
   },
   header: {
     alignItems: "center",
     marginBottom: 40,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#333",
+  wordmark: {
+    width: 168,
+    height: 53,
     marginTop: 20,
   },
   subtitle: {
     fontSize: 16,
-    color: "#666",
     marginTop: 8,
-  },
-  form: {
-    backgroundColor: "white",
-    borderRadius: 12,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   label: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#333",
     marginBottom: 8,
     marginTop: 12,
   },
@@ -435,11 +411,10 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: 14,
+    padding: 16,
+    paddingRight: 52,
     fontSize: 16,
-    backgroundColor: "#f9f9f9",
   },
   eyeIcon: {
     position: "absolute",
@@ -448,24 +423,18 @@ const styles = StyleSheet.create({
   },
   requirements: {
     marginTop: 16,
-    padding: 12,
-    backgroundColor: "#f0f8ff",
-    borderRadius: 8,
+    gap: 8,
   },
-  requirementsTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#4A90E2",
-    marginBottom: 8,
+  requirement: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   requirementText: {
-    fontSize: 13,
-    color: "#666",
-    marginVertical: 2,
+    fontSize: 15,
   },
   button: {
-    backgroundColor: "#4A90E2",
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 16,
     alignItems: "center",
     marginTop: 24,
@@ -474,7 +443,6 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   buttonText: {
-    color: "white",
     fontSize: 18,
     fontWeight: "600",
   },
@@ -482,8 +450,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderRadius: 8,
+    borderWidth: 1.5,
+    borderRadius: 14,
     padding: 14,
     marginTop: 12,
     gap: 8,
@@ -495,9 +463,8 @@ const styles = StyleSheet.create({
   warningText: {
     marginTop: 16,
     fontSize: 13,
-    color: "#ff6b6b",
     textAlign: "center",
-    fontStyle: "italic",
+    lineHeight: 20,
   },
   toggleButton: {
     marginTop: 16,
@@ -505,7 +472,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toggleText: {
-    color: "#4A90E2",
     fontSize: 15,
     fontWeight: "500",
   },

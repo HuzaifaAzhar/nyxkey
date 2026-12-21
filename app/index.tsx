@@ -11,7 +11,7 @@ export default function Index() {
   if (isLoading) {
     return (
       <SafeAreaView
-        style={styles.container}
+        style={[styles.container, { backgroundColor: colors.background }]}
         edges={["top", "left", "right", "bottom"]}
       >
         <ActivityIndicator size="large" color={colors.primary} />
@@ -31,6 +31,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f5f5f5",
   },
 });

@@ -4,6 +4,7 @@ import { useThemeColors } from "@/hooks/use-theme-colors";
 import { BiometricService } from "@/services/biometric";
 import { StorageService } from "@/services/storage";
 import { Ionicons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -194,11 +195,11 @@ export default function SettingsScreen() {
     Alert.alert("Export Passwords", "Choose export format:", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "ℹ️ Encrypted (Recommended)",
+        text: "Encrypted (recommended)",
         onPress: () => showEncryptedInfo(),
       },
       {
-        text: "ℹ️ Decrypted (Plain Text)",
+        text: "Plain text",
         onPress: () => showDecryptedInfo(),
       },
     ]);
@@ -206,12 +207,12 @@ export default function SettingsScreen() {
 
   const showEncryptedInfo = () => {
     Alert.alert(
-      "🔒 Encrypted Export",
-      "Your passwords will be exported in an encrypted format.\n\n✓ Secure - Requires master password to import\n✓ Safe to share via cloud/email\n✓ Protected from unauthorized access\n\nRecommended for backups and transfers.",
+      "Encrypted export",
+      "You need your current master password to import this file again, so don't lose it.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Export Encrypted",
+          text: "Export",
           onPress: () => performExport(true),
         },
       ],
@@ -220,12 +221,12 @@ export default function SettingsScreen() {
 
   const showDecryptedInfo = () => {
     Alert.alert(
-      "⚠️ Decrypted Export",
-      "Your passwords will be exported in PLAIN TEXT format.\n\n⚠️ NOT SECURE - Anyone can read your passwords\n⚠️ Use only for migration or debugging\n⚠️ Delete immediately after use\n\nAre you sure you want to continue?",
+      "Plain text export",
+      "Anyone who opens this file can read every password in it, and Nyxkey can't import it back. Delete it as soon as you're done.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Export Decrypted",
+          text: "Export plain text",
           style: "destructive",
           onPress: () => performExport(false),
         },
@@ -243,12 +244,12 @@ export default function SettingsScreen() {
 
       if (encrypted) {
         vaultJson = await StorageService.exportVault(masterPassword);
-        fileName = `securepass_encrypted_${Date.now()}.json`;
+        fileName = `nyxkey_encrypted_${Date.now()}.json`;
       } else {
         // Export decrypted vault
         const vault = await StorageService.loadVault(masterPassword);
         vaultJson = JSON.stringify(vault, null, 2);
-        fileName = `securepass_decrypted_${Date.now()}.json`;
+        fileName = `nyxkey_decrypted_${Date.now()}.json`;
       }
 
       if (Platform.OS === "web") {
@@ -407,7 +408,7 @@ export default function SettingsScreen() {
   const handleClearData = () => {
     Alert.alert(
       "Clear All Data",
-      "⚠️ WARNING: This will permanently delete your account and all saved passwords. This action cannot be undone!\n\n🔒 NOTE: This is the ONLY way to clear your data. Clearing app data from system settings will NOT work - your data is protected.",
+      "This permanently deletes your vault and every login in it. You can't undo this.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -440,7 +441,6 @@ export default function SettingsScreen() {
           style={[
             styles.header,
             {
-              backgroundColor: colors.cardBackground,
               borderBottomColor: colors.border,
             },
           ]}
@@ -460,7 +460,7 @@ export default function SettingsScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Data Management
+            Backup
           </Text>
 
           <TouchableOpacity
@@ -468,7 +468,6 @@ export default function SettingsScreen() {
               styles.option,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
             onPress={handleExport}
@@ -482,7 +481,7 @@ export default function SettingsScreen() {
               />
               <View style={styles.optionText}>
                 <Text style={[styles.optionTitle, { color: colors.text }]}>
-                  Export Passwords
+                  Export vault
                 </Text>
                 <Text
                   style={[
@@ -490,7 +489,7 @@ export default function SettingsScreen() {
                     { color: colors.textSecondary },
                   ]}
                 >
-                  Backup your vault to a secure file
+                  Save a backup file
                 </Text>
               </View>
             </View>
@@ -512,7 +511,6 @@ export default function SettingsScreen() {
               styles.option,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
             onPress={handleImport}
@@ -526,7 +524,7 @@ export default function SettingsScreen() {
               />
               <View style={styles.optionText}>
                 <Text style={[styles.optionTitle, { color: colors.text }]}>
-                  Import Passwords
+                  Import vault
                 </Text>
                 <Text
                   style={[
@@ -565,7 +563,6 @@ export default function SettingsScreen() {
                   backgroundColor: colors.cardBackground,
                   borderColor:
                     themeMode === "light" ? colors.primary : "transparent",
-                  shadowColor: colors.shadow,
                 },
               ]}
               onPress={() => setThemeMode("light")}
@@ -606,7 +603,6 @@ export default function SettingsScreen() {
                   backgroundColor: colors.cardBackground,
                   borderColor:
                     themeMode === "dark" ? colors.primary : "transparent",
-                  shadowColor: colors.shadow,
                 },
               ]}
               onPress={() => setThemeMode("dark")}
@@ -647,7 +643,6 @@ export default function SettingsScreen() {
                   backgroundColor: colors.cardBackground,
                   borderColor:
                     themeMode === "system" ? colors.primary : "transparent",
-                  shadowColor: colors.shadow,
                 },
               ]}
               onPress={() => setThemeMode("system")}
@@ -694,7 +689,6 @@ export default function SettingsScreen() {
                 styles.option,
                 {
                   backgroundColor: colors.cardBackground,
-                  shadowColor: colors.shadow,
                 },
               ]}
             >
@@ -706,7 +700,7 @@ export default function SettingsScreen() {
                 />
                 <View style={styles.optionText}>
                   <Text style={[styles.optionTitle, { color: colors.text }]}>
-                    Biometric Login
+                    Biometric unlock
                   </Text>
                   <Text
                     style={[
@@ -737,7 +731,6 @@ export default function SettingsScreen() {
               styles.infoCard,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
           >
@@ -748,7 +741,7 @@ export default function SettingsScreen() {
             />
             <View style={styles.infoText}>
               <Text style={[styles.infoTitle, { color: colors.text }]}>
-                🔒 Your data is encrypted
+                Your vault is encrypted
               </Text>
               <Text
                 style={[
@@ -756,9 +749,8 @@ export default function SettingsScreen() {
                   { color: colors.textSecondary },
                 ]}
               >
-                All passwords are encrypted with AES-256 encryption using your
-                master password. Your data is stored locally on your device and
-                never sent to any server.
+                Everything is encrypted with your master password and stored
+                only on this device. Nothing is sent to a server.
               </Text>
             </View>
           </View>
@@ -768,14 +760,13 @@ export default function SettingsScreen() {
               styles.infoCard,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
           >
             <Ionicons name="warning" size={32} color={colors.warning} />
             <View style={styles.infoText}>
               <Text style={[styles.infoTitle, { color: colors.text }]}>
-                ⚠️ Important Reminder
+                Remember your master password
               </Text>
               <Text
                 style={[
@@ -783,9 +774,8 @@ export default function SettingsScreen() {
                   { color: colors.textSecondary },
                 ]}
               >
-                Your master password cannot be recovered. If you forget it, you
-                will lose access to all your saved passwords. Make sure to
-                remember it or store it safely!
+                Nobody can recover it. If you forget it, you lose access to
+                every login in your vault.
               </Text>
             </View>
           </View>
@@ -793,7 +783,7 @@ export default function SettingsScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Account
+            Vault
           </Text>
 
           <TouchableOpacity
@@ -801,16 +791,19 @@ export default function SettingsScreen() {
               styles.option,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
             onPress={logout}
           >
             <View style={styles.optionLeft}>
-              <Ionicons name="log-out" size={24} color={colors.danger} />
+              <Ionicons
+                name="lock-closed"
+                size={24}
+                color={colors.iconColor}
+              />
               <View style={styles.optionText}>
-                <Text style={[styles.optionTitle, { color: colors.danger }]}>
-                  Logout
+                <Text style={[styles.optionTitle, { color: colors.text }]}>
+                  Lock vault
                 </Text>
                 <Text
                   style={[
@@ -818,7 +811,7 @@ export default function SettingsScreen() {
                     { color: colors.textSecondary },
                   ]}
                 >
-                  Lock your password vault
+                  Ask for your master password again
                 </Text>
               </View>
             </View>
@@ -834,7 +827,6 @@ export default function SettingsScreen() {
               styles.option,
               {
                 backgroundColor: colors.cardBackground,
-                shadowColor: colors.shadow,
               },
             ]}
             onPress={handleClearData}
@@ -845,7 +837,7 @@ export default function SettingsScreen() {
                 <Text
                   style={[styles.optionTitle, { color: colors.dangerDark }]}
                 >
-                  Clear All Data
+                  Delete vault
                 </Text>
                 <Text
                   style={[
@@ -867,10 +859,10 @@ export default function SettingsScreen() {
 
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: colors.textTertiary }]}>
-            SecurePass v1.0
+            Nyxkey {Constants.expoConfig?.version}
           </Text>
           <Text style={[styles.footerText, { color: colors.textTertiary }]}>
-            Made with ❤️ for your security
+            Your vault never leaves this device
           </Text>
         </View>
       </ScrollView>
@@ -983,18 +975,13 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   container: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   header: {
     alignItems: "center",
     padding: 20,
-    backgroundColor: "white",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
     position: "relative",
   },
   backButton: {
@@ -1010,7 +997,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: "bold",
-    color: "#333",
     marginTop: 12,
   },
   section: {
@@ -1020,7 +1006,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#333",
     marginBottom: 12,
     marginLeft: 4,
   },
@@ -1028,15 +1013,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "white",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
   },
   optionLeft: {
     flexDirection: "row",
@@ -1050,28 +1029,19 @@ const styles = StyleSheet.create({
   optionTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#333",
   },
   optionDescription: {
     fontSize: 13,
-    color: "#999",
     marginTop: 4,
   },
   optionStatus: {
     fontSize: 14,
-    color: "#4A90E2",
   },
   infoCard: {
     flexDirection: "row",
-    backgroundColor: "white",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
   },
   infoText: {
     marginLeft: 16,
@@ -1080,12 +1050,10 @@ const styles = StyleSheet.create({
   infoTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#333",
     marginBottom: 8,
   },
   infoDescription: {
     fontSize: 13,
-    color: "#666",
     lineHeight: 18,
   },
   footer: {
@@ -1095,7 +1063,6 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 13,
-    color: "#999",
     marginVertical: 4,
   },
   themeSelector: {
@@ -1105,35 +1072,18 @@ const styles = StyleSheet.create({
   },
   themeOption: {
     flex: 1,
-    backgroundColor: "white",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 18,
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "transparent",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  themeOptionActive: {
-    borderColor: "#4A90E2",
-    backgroundColor: "#f0f8ff",
   },
   themeOptionText: {
     fontSize: 14,
-    color: "#999",
     marginTop: 8,
     fontWeight: "500",
   },
-  themeOptionTextActive: {
-    color: "#4A90E2",
-    fontWeight: "600",
-  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -1141,25 +1091,17 @@ const styles = StyleSheet.create({
   passwordModal: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: "white",
     borderRadius: 16,
     padding: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#333",
     marginBottom: 8,
     textAlign: "center",
   },
   modalDescription: {
     fontSize: 14,
-    color: "#666",
     marginBottom: 20,
     textAlign: "center",
     lineHeight: 20,
@@ -1170,12 +1112,10 @@ const styles = StyleSheet.create({
   },
   passwordModalInput: {
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 14,
     paddingRight: 50,
     fontSize: 16,
-    backgroundColor: "#f9f9f9",
   },
   eyeIcon: {
     position: "absolute",
@@ -1189,16 +1129,13 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 8,
+    borderRadius: 14,
     alignItems: "center",
   },
   modalCancelButton: {
-    backgroundColor: "#f0f0f0",
     borderWidth: 1,
-    borderColor: "#ddd",
   },
   modalConfirmButton: {
-    backgroundColor: "#4A90E2",
   },
   modalButtonText: {
     fontSize: 16,
