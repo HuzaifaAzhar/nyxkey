@@ -11,20 +11,35 @@ const circle = (radius: number, x: number, y: number) => ({
   top: y - radius,
 });
 
+export interface MarkColors {
+  moon: string;
+  hollow: string;
+  disc: string;
+}
+
 /**
  * The Nyxkey mark: a crescent and the disc that completes it.
  * Proportions match assets/brand/mark.svg.
  * @param closed - 0 leaves the disc outside, 1 slides it into place
+ * @param mark - Colours to use instead of the theme's
  */
 export function BrandMark({
   size,
   closed = 1,
+  mark,
 }: {
   size: number;
   closed?: number;
+  mark?: MarkColors;
 }) {
   const colors = useColors();
-  const [gap] = useState(() => new Animated.Value(1));
+  const { moon, hollow, disc } = mark ?? {
+    moon: colors.moonLit,
+    hollow: colors.background,
+    disc: colors.disc,
+  };
+  // Starts closed, like the splash screen
+  const [gap] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     let current = true;
@@ -52,15 +67,13 @@ export function BrandMark({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={[circle(r, r, r), { backgroundColor: colors.moonLit }]} />
-      <View
-        style={[circle(r * 0.6, x, y), { backgroundColor: colors.background }]}
-      />
+      <View style={[circle(r, r, r), { backgroundColor: moon }]} />
+      <View style={[circle(r * 0.6, x, y), { backgroundColor: hollow }]} />
       <Animated.View
         style={[
           circle(r * 0.42, x, y),
           {
-            backgroundColor: colors.disc,
+            backgroundColor: disc,
             transform: [
               { translateX: Animated.multiply(gap, -r * 0.5) },
               { translateY: Animated.multiply(gap, -r * 0.62) },

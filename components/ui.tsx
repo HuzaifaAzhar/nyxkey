@@ -1,5 +1,5 @@
 import { Fonts, useColors } from "@/constants/theme";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   Pressable,
@@ -89,7 +89,7 @@ export function IconButton({
   style,
   disabled,
   ...props
-}: ButtonBase & { icon: IconName; color?: string }) {
+}: ButtonBase & { icon: IconName | "face-recognition"; color?: string }) {
   const colors = useColors();
   return (
     <Pressable
@@ -104,8 +104,62 @@ export function IconButton({
       ]}
       {...props}
     >
-      <Ionicons name={icon} size={24} color={color ?? colors.text} />
+      {icon === "face-recognition" ? (
+        <MaterialCommunityIcons
+          name={icon}
+          size={24}
+          color={color ?? colors.text}
+        />
+      ) : (
+        <Ionicons name={icon} size={24} color={color ?? colors.text} />
+      )}
     </Pressable>
+  );
+}
+
+/** A row of choices where one is always selected */
+export function Segments<T>({
+  options,
+  value,
+  onChange,
+  style,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const colors = useColors();
+  return (
+    <View
+      style={[styles.segments, { backgroundColor: colors.sunken }, style]}
+      accessibilityRole="radiogroup"
+    >
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Pressable
+            key={option.label}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={option.label}
+            onPress={() => onChange(option.value)}
+            style={[styles.segment, on && { backgroundColor: colors.text }]}
+          >
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[
+                styles.segmentLabel,
+                { color: on ? colors.background : colors.text },
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -192,6 +246,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  segments: { flexDirection: "row", borderRadius: 24, padding: 4 },
+  segment: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentLabel: { fontFamily: Fonts.semibold, fontSize: 16 },
   fieldLabel: { marginBottom: 6 },
   field: {
     minHeight: 56,

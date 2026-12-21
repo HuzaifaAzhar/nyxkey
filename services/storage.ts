@@ -1,5 +1,11 @@
 import { BiometricService } from "@/services/biometric";
-import type { PasswordEntry, PasswordVault, User } from "@/types/password";
+import type {
+  EntryDraft,
+  PasswordEntry,
+  PasswordVault,
+  User,
+} from "@/types/password";
+import { accountOf } from "@/utils/account";
 import {
   clearKeyCache,
   decryptData,
@@ -14,6 +20,27 @@ const USER_KEY = "password_manager_user";
 const VAULT_KEY = "password_manager_vault";
 const CLEAR_GUARD_KEY = "clear_data_guard";
 const DATA_PROTECTION_KEY = "data_protection_enabled";
+const HISTORY_LENGTH = 10;
+
+const createEntry = (draft: EntryDraft): PasswordEntry => {
+  const now = Date.now();
+  return {
+    ...draft,
+    id: now.toString() + Math.random().toString(36).slice(2, 11),
+    createdAt: now,
+    updatedAt: now,
+    passwordChangedAt: now,
+  };
+};
+
+const fingerprint = (entry: EntryDraft): string =>
+  JSON.stringify([
+    entry.title,
+    accountOf(entry),
+    entry.password,
+    entry.password ? "" : (entry.notes ?? ""),
+    entry.card?.number ?? "",
+  ]);
 
 /**
  * Storage service for managing encrypted password vault
@@ -165,20 +192,12 @@ export class StorageService {
    * Adds a new password entry
    */
   static async addEntry(
-    entry: Omit<PasswordEntry, "id" | "createdAt" | "updatedAt">,
+    entry: EntryDraft,
     masterPassword: string,
   ): Promise<void> {
     try {
       const vault = await this.loadVault(masterPassword);
-
-      const newEntry: PasswordEntry = {
-        ...entry,
-        id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-
-      vault.entries.push(newEntry);
+      vault.entries.push(createEntry(entry));
       vault.lastModified = Date.now();
 
       await this.saveVault(vault, masterPassword);
@@ -189,7 +208,49 @@ export class StorageService {
   }
 
   /**
-   * Updates an existing password entry
+   * Adds many entries at once, skipping ones the vault already has.
+   * Returns how many were added.
+   */
+  static async addEntries(
+    drafts: EntryDraft[],
+    masterPassword: string,
+  ): Promise<number> {
+    const vault = await this.loadVault(masterPassword);
+    const known = new Set(vault.entries.map(fingerprint));
+    const added: PasswordEntry[] = [];
+    for (const draft of drafts) {
+      const key = fingerprint(draft);
+      if (known.has(key)) continue;
+      known.add(key);
+      added.push(createEntry(draft));
+    }
+    if (added.length) {
+      vault.entries.push(...added);
+      vault.lastModified = Date.now();
+      await this.saveVault(vault, masterPassword);
+    }
+    return added.length;
+  }
+
+  /**
+   * Encrypts the vault with a new master password. The old one keeps working
+   * if this fails.
+   */
+  static async changeMasterPassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const vault = await this.loadVault(currentPassword);
+    // Use a new salt along with the new password
+    clearKeyCache();
+    await this.saveVault(vault, newPassword);
+    // The saved biometric password no longer opens the vault
+    await BiometricService.disable();
+  }
+
+  /**
+   * Updates an existing password entry. A replaced password moves to its
+   * history.
    */
   static async updateEntry(
     id: string,
@@ -204,13 +265,27 @@ export class StorageService {
         throw new Error("Entry not found");
       }
 
-      vault.entries[entryIndex] = {
-        ...vault.entries[entryIndex],
+      const old = vault.entries[entryIndex];
+      const now = Date.now();
+      const updated: PasswordEntry = {
+        ...old,
         ...updates,
         id, // Keep original ID
-        createdAt: vault.entries[entryIndex].createdAt, // Keep original creation date
-        updatedAt: Date.now(),
+        createdAt: old.createdAt, // Keep original creation date
+        // Marking a favourite isn't a change to the login itself
+        updatedAt:
+          Object.keys(updates).join() === "favourite" ? old.updatedAt : now,
       };
+      if (updated.password !== old.password) {
+        updated.passwordChangedAt = now;
+        if (old.password) {
+          updated.history = [
+            { password: old.password, changedAt: now },
+            ...(old.history ?? []),
+          ].slice(0, HISTORY_LENGTH);
+        }
+      }
+      vault.entries[entryIndex] = updated;
 
       vault.lastModified = Date.now();
       await this.saveVault(vault, masterPassword);

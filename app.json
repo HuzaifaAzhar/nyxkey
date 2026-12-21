@@ -2,7 +2,7 @@
   "expo": {
     "name": "Nyxkey",
     "slug": "Jayz-Password-Manager",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "nyxkey",
@@ -13,7 +13,8 @@
         "NSFaceIDUsageDescription": "This app uses Face ID to securely authenticate and access your password vault.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.jayz.JayzPasswordManager"
+      "bundleIdentifier": "com.jayz.JayzPasswordManager",
+      "buildNumber": "4"
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +27,8 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
-      "package": "com.anonymous.JayzPasswordManager"
+      "package": "com.anonymous.JayzPasswordManager",
+      "versionCode": 4
     },
     "web": {
       "output": "static",

@@ -1,18 +1,19 @@
 import { BrandMark } from "@/components/brand-mark";
 import { PasswordPrompt, PromptOptions } from "@/components/password-prompt";
 import { useToast } from "@/components/toast";
-import { IconButton, Txt } from "@/components/ui";
-import { Fonts, GUTTER, useColors } from "@/constants/theme";
+import { IconButton, Segments, Txt } from "@/components/ui";
+import { GUTTER, useColors } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
+import { usePreferences } from "@/contexts/preferences-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useVault } from "@/contexts/vault-context";
-import { exportVault, pickBackup } from "@/services/backup";
+import { exportVault, ImportFile, pickImport } from "@/services/backup";
 import { BiometricService } from "@/services/biometric";
+import { turnOnBiometrics, useBiometrics } from "@/services/biometric-device";
 import { StorageService } from "@/services/storage";
+import type { EntryDraft } from "@/types/password";
 import Constants from "expo-constants";
-import * as LocalAuthentication from "expo-local-authentication";
 import { useRouter } from "expo-router";
-import * as SecureStore from "expo-secure-store";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
@@ -26,78 +27,61 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const THEMES = [
-  { mode: "light", label: "Light" },
-  { mode: "dark", label: "Dark" },
-  { mode: "system", label: "Automatic" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "Automatic" },
 ] as const;
+
+const LOCK_TIMES = [
+  { value: 0, label: "Now" },
+  { value: 60, label: "1 min" },
+  { value: 300, label: "5 min" },
+  { value: 900, label: "15 min" },
+  { value: null, label: "Never" },
+];
 
 export default function SettingsScreen() {
   const { logout, masterPassword } = useAuth();
   const { themeMode, setThemeMode } = useTheme();
-  const { reload } = useVault();
+  const { reload, addAll } = useVault();
+  const { autoLock, setPreferences } = usePreferences();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
-  const [canUseBiometrics, setCanUseBiometrics] = useState(false);
-  const [biometrics, setBiometrics] = useState(false);
+  const biometrics = useBiometrics();
+  const [enabled, setEnabled] = useState(false);
   const [prompt, setPrompt] = useState<PromptOptions | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const check = async () => {
-      try {
-        setBiometrics(await BiometricService.isEnabled());
-        setCanUseBiometrics(
-          (await LocalAuthentication.hasHardwareAsync()) &&
-            (await LocalAuthentication.isEnrolledAsync()) &&
-            SecureStore.canUseBiometricAuthentication(),
-        );
-      } catch (error) {
-        console.error("Error checking biometrics:", error);
-      }
-    };
-    void check();
+    BiometricService.isEnabled().then(setEnabled, () => setEnabled(false));
   }, []);
 
-  const turnOnBiometrics = async (password: string) => {
+  const confirmTurnOn = async (password: string) => {
     if (!(await StorageService.verifyMasterPassword(password))) {
       return "That's not the right master password.";
     }
-    try {
-      // Android asks for biometrics when the password is saved. iOS doesn't,
-      // so ask here, which also triggers the Face ID permission.
-      if (Platform.OS !== "android") {
-        const result = await LocalAuthentication.authenticateAsync({
-          promptMessage: "Turn on biometric unlock",
-          cancelLabel: "Cancel",
-          disableDeviceFallback: true,
-        });
-        if (!result.success) return "The biometric check didn't finish.";
-      }
-      await BiometricService.enable(password);
-    } catch (error) {
-      console.error("Error enabling biometrics:", error);
-      return "Biometric unlock couldn't be turned on. Try again.";
-    }
-    setBiometrics(true);
-    toast("Biometric unlock is on");
+    const problem = await turnOnBiometrics(password, biometrics);
+    if (problem) return problem;
+    setEnabled(true);
+    toast(`${biometrics.name} is on`);
     return null;
   };
 
   const toggleBiometrics = async (on: boolean) => {
     if (on) {
       setPrompt({
-        title: "Turn on biometric unlock",
+        title: `Turn on ${biometrics.inlineName}`,
         message: "Enter your master password to confirm it's you.",
         action: "Turn on",
-        onSubmit: turnOnBiometrics,
+        onSubmit: confirmTurnOn,
       });
       return;
     }
     await BiometricService.disable();
-    setBiometrics(false);
-    toast("Biometric unlock is off");
+    setEnabled(false);
+    toast(`${biometrics.name} is off`);
   };
 
   const runExport = async (encrypted: boolean) => {
@@ -118,7 +102,7 @@ export default function SettingsScreen() {
   const confirmPlainExport = () =>
     Alert.alert(
       "Export without encryption?",
-      "Anyone who opens the file can read every password in it, and Nyxkey can't import it back. Delete it as soon as you're done.",
+      "Anyone who opens the file can read every password in it, and anything on your phone may be able to open it. Delete it as soon as you're done.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -141,19 +125,8 @@ export default function SettingsScreen() {
     return true;
   };
 
-  const importBackup = async (merge: boolean) => {
+  const importEncrypted = async (content: string, merge: boolean) => {
     if (!masterPassword) return;
-    let backup: string | null;
-    try {
-      backup = await pickBackup();
-    } catch (error) {
-      console.error("Import error:", error);
-      Alert.alert("The file couldn't be read", "Choose a different file.");
-      return;
-    }
-    if (backup === null) return;
-    const content = backup;
-
     // Most backups use the current password, so only ask if it doesn't work
     setBusy(true);
     const done = await restore(content, masterPassword, merge);
@@ -166,24 +139,68 @@ export default function SettingsScreen() {
       onSubmit: async (password) =>
         (await restore(content, password, merge))
           ? null
-          : "Wrong password, or this isn't an encrypted Nyxkey backup.",
+          : "Wrong password, or the backup is damaged.",
     });
   };
 
-  const chooseImport = () =>
-    Alert.alert(
-      "Import a backup",
-      "Add the backup to your logins, or replace everything in your vault with it?",
-      [
-        { text: "Add to my logins", onPress: () => importBackup(true) },
-        {
-          text: "Replace everything",
-          style: "destructive",
-          onPress: () => importBackup(false),
-        },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
+  const importEntries = async (drafts: EntryDraft[]) => {
+    setBusy(true);
+    try {
+      const added = await addAll(drafts);
+      const skipped = drafts.length - added;
+      Alert.alert(
+        `${added} added`,
+        `${skipped ? `${skipped} were already in your vault. ` : ""}Delete the file you imported now, because its passwords aren't encrypted.`,
+      );
+    } catch {
+      Alert.alert("Nothing was imported", "Your vault couldn't be updated.");
+    }
+    setBusy(false);
+  };
+
+  const chooseImport = async () => {
+    let file: ImportFile | null;
+    try {
+      file = await pickImport();
+    } catch (error) {
+      console.error("Import error:", error);
+      Alert.alert("The file couldn't be read", "Choose a different file.");
+      return;
+    }
+    if (!file) return;
+
+    if (file.type === "encrypted") {
+      const { content } = file;
+      Alert.alert(
+        "Import this backup?",
+        "Add it to your vault, or replace everything in your vault with it.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Replace everything",
+            style: "destructive",
+            onPress: () => importEncrypted(content, false),
+          },
+          { text: "Add", onPress: () => importEncrypted(content, true) },
+        ],
+      );
+    } else if (file.type === "entries" && file.entries.length) {
+      const { entries } = file;
+      Alert.alert(
+        `Import ${entries.length} ${entries.length === 1 ? "item" : "items"}?`,
+        "They're added to your vault. Ones you already have are skipped.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Import", onPress: () => importEntries(entries) },
+        ],
+      );
+    } else {
+      Alert.alert(
+        "Nothing to import in that file",
+        "Choose a Nyxkey backup, or a CSV file exported from a browser or another password manager.",
+      );
+    }
+  };
 
   const deleteVault = async () => {
     try {
@@ -224,56 +241,48 @@ export default function SettingsScreen() {
         </Txt>
 
         <Section title="Appearance">
-          <View style={[styles.segments, { backgroundColor: colors.sunken }]}>
-            {THEMES.map(({ mode, label }) => {
-              const on = themeMode === mode;
-              return (
-                <Pressable
-                  key={mode}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => setThemeMode(mode)}
-                  style={[
-                    styles.segment,
-                    on && { backgroundColor: colors.text },
-                  ]}
-                >
-                  <Txt
-                    style={{
-                      fontFamily: Fonts.semibold,
-                      color: on ? colors.background : colors.text,
-                    }}
-                  >
-                    {label}
-                  </Txt>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segments
+            options={THEMES}
+            value={themeMode}
+            onChange={setThemeMode}
+            style={styles.segments}
+          />
         </Section>
 
         <Section title="Unlocking">
           <View style={styles.row}>
             <View style={styles.fill}>
-              <Txt variant="item">Biometric unlock</Txt>
+              <Txt variant="item">{biometrics.name}</Txt>
               <Txt variant="small" tone="textMuted">
-                {canUseBiometrics
-                  ? "Use your face or fingerprint instead of typing"
-                  : "Set up a face or fingerprint on your phone first"}
+                {biometrics.available
+                  ? "Open your vault without typing your master password"
+                  : `Set it up in your phone's settings${Platform.OS === "ios" ? ", and allow it for Nyxkey" : ""}`}
               </Txt>
             </View>
             <Switch
-              accessibilityLabel="Biometric unlock"
-              value={biometrics}
-              disabled={!canUseBiometrics && !biometrics}
+              accessibilityLabel={biometrics.name}
+              value={enabled}
+              disabled={!biometrics.available && !enabled}
               onValueChange={toggleBiometrics}
               trackColor={{ false: colors.line, true: colors.moonLit }}
               thumbColor="#FFFFFF"
             />
           </View>
+          <View style={styles.lock}>
+            <Txt variant="item">Lock after leaving the app</Txt>
+            <Segments
+              options={LOCK_TIMES}
+              value={autoLock}
+              onChange={(value) => setPreferences({ autoLock: value })}
+            />
+          </View>
+          <Row
+            title="Change master password"
+            onPress={() => router.push("/change-password")}
+          />
         </Section>
 
-        <Section title="Backup">
+        <Section title="Backup and import">
           <Row
             title="Export encrypted backup"
             detail="Opens only with your current master password"
@@ -281,8 +290,8 @@ export default function SettingsScreen() {
             onPress={() => runExport(true)}
           />
           <Row
-            title="Import backup"
-            detail="From this phone or another one"
+            title="Import"
+            detail="A Nyxkey backup, or a CSV file from Chrome, Safari, Bitwarden, 1Password and others"
             disabled={busy}
             onPress={chooseImport}
           />
@@ -379,20 +388,8 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", paddingHorizontal: 14 },
   inset: { paddingHorizontal: GUTTER },
   section: { marginTop: 32 },
-  segments: {
-    flexDirection: "row",
-    marginTop: 12,
-    marginHorizontal: GUTTER,
-    borderRadius: 24,
-    padding: 4,
-  },
-  segment: {
-    flex: 1,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  segments: { marginTop: 12, marginHorizontal: GUTTER },
+  lock: { paddingHorizontal: GUTTER, paddingVertical: 12, gap: 10 },
   row: {
     minHeight: 56,
     flexDirection: "row",

@@ -30,7 +30,7 @@ export class BiometricService {
     await SecureStore.setItemAsync(
       PASSWORD_KEY,
       masterPassword,
-      this.options("Authenticate to enable biometric login"),
+      this.options("Turn on biometric unlock"),
     );
     await AsyncStorage.setItem(ENABLED_KEY, "true");
     await AsyncStorage.removeItem(LEGACY_PASSWORD_KEY);
@@ -49,7 +49,7 @@ export class BiometricService {
   static async getPassword(): Promise<string | null> {
     return SecureStore.getItemAsync(
       PASSWORD_KEY,
-      this.options("Authenticate to access your passwords"),
+      this.options("Unlock your vault"),
     );
   }
 

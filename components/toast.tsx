@@ -34,9 +34,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setMessage(text);
     AccessibilityInfo.announceForAccessibility(text);
     if (Platform.OS !== "web") {
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success,
-      ).catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
     }
     timer.current = setTimeout(() => setMessage(null), 2600);
   }, []);

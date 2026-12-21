@@ -140,3 +140,57 @@ test("importing with the wrong password fails and keeps the vault", async (t) =>
   );
   assert.equal((await StorageService.loadVault(PASSWORD)).entries.length, 1);
 });
+
+test("replaced passwords move to the history, other edits don't", async () => {
+  await StorageService.createUser(PASSWORD);
+  await StorageService.addEntry(entry, PASSWORD);
+  const load = async () => (await StorageService.loadVault(PASSWORD)).entries[0];
+  const { id, updatedAt } = await load();
+
+  await StorageService.updateEntry(id, { favourite: true }, PASSWORD);
+  assert.equal((await load()).updatedAt, updatedAt);
+  await StorageService.updateEntry(id, { ...entry, title: "Post" }, PASSWORD);
+  assert.equal((await load()).history, undefined);
+  assert.equal((await load()).favourite, true);
+
+  for (let i = 0; i < 12; i++) {
+    await StorageService.updateEntry(id, { password: `new-${i}` }, PASSWORD);
+  }
+  const { history, password } = await load();
+  assert.equal(password, "new-11");
+  assert.equal(history.length, 10);
+  assert.equal(history[0].password, "new-10");
+});
+
+test("importing many logins skips ones already in the vault", async () => {
+  await StorageService.createUser(PASSWORD);
+  await StorageService.addEntry(entry, PASSWORD);
+  const other = { ...entry, title: "Bank" };
+  assert.equal(await StorageService.addEntries([entry, other, other], PASSWORD), 1);
+  const { entries } = await StorageService.loadVault(PASSWORD);
+  assert.deepEqual(entries.map((e) => e.title), ["Mail", "Bank"]);
+  assert.equal(new Set(entries.map((e) => e.id)).size, 2);
+});
+
+test("changing the master password keeps the logins and locks out the old one", async () => {
+  await StorageService.createUser(PASSWORD);
+  await StorageService.addEntry(entry, PASSWORD);
+  const { salt } = JSON.parse(items.get(VAULT));
+  await StorageService.changeMasterPassword(PASSWORD, "Another#Pass2");
+  assert.notEqual(JSON.parse(items.get(VAULT)).salt, salt);
+  clearKeyCache();
+  assert.equal(await StorageService.verifyMasterPassword(PASSWORD), false);
+  assert.equal(await StorageService.verifyMasterPassword("Another#Pass2"), true);
+  assert.equal((await StorageService.loadVault("Another#Pass2")).entries[0].title, "Mail");
+});
+
+test("a failed master password change keeps the old one working", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await StorageService.createUser(PASSWORD);
+  await StorageService.addEntry(entry, PASSWORD);
+  failures.set = VAULT;
+  await assert.rejects(StorageService.changeMasterPassword(PASSWORD, "Another#Pass2"));
+  failures.set = null;
+  clearKeyCache();
+  assert.equal(await StorageService.verifyMasterPassword(PASSWORD), true);
+});

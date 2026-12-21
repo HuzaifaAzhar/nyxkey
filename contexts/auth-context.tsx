@@ -1,11 +1,11 @@
 import { StorageService } from "@/services/storage";
 import { clearKeyCache } from "@/utils/encryption";
 import React, {
-    createContext,
-    ReactNode,
-    useContext,
-    useEffect,
-    useState,
+  createContext,
+  ReactNode,
+  useContext,
+  useEffect,
+  useState,
 } from "react";
 
 interface AuthContextType {
@@ -15,6 +15,7 @@ interface AuthContextType {
   masterPassword: string | null;
   login: (password: string) => Promise<boolean>;
   signup: (password: string) => Promise<boolean>;
+  changePassword: (newPassword: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -34,7 +35,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       // Restore any protected data first
       await StorageService.restoreProtectedData();
-      
+
       const exists = await StorageService.userExists();
       setHasAccount(exists);
     } catch (error) {
@@ -75,6 +76,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const changePassword = async (newPassword: string) => {
+    if (!masterPassword) return;
+    await StorageService.changeMasterPassword(masterPassword, newPassword);
+    setMasterPassword(newPassword);
+  };
+
   const logout = () => {
     clearKeyCache();
     setIsAuthenticated(false);
@@ -90,6 +97,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         masterPassword,
         login,
         signup,
+        changePassword,
         logout,
       }}
     >

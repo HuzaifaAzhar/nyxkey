@@ -3,6 +3,7 @@ export { Buffer } from "node:buffer";
 export {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   pbkdf2,
   randomBytes,
 } from "node:crypto";

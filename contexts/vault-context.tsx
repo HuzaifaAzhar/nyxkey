@@ -1,6 +1,6 @@
 import { useAuth } from "@/contexts/auth-context";
 import { StorageService } from "@/services/storage";
-import type { PasswordEntry } from "@/types/password";
+import type { EntryDraft, PasswordEntry } from "@/types/password";
 import React, {
   createContext,
   ReactNode,
@@ -10,14 +10,15 @@ import React, {
   useState,
 } from "react";
 
-export type LoginDraft = Omit<PasswordEntry, "id" | "createdAt" | "updatedAt">;
-
 interface VaultContextType {
   /** Null until the vault has loaded */
   entries: PasswordEntry[] | null;
   failed: boolean;
   reload: () => Promise<void>;
-  save: (draft: LoginDraft, id?: string) => Promise<void>;
+  save: (draft: EntryDraft, id?: string) => Promise<void>;
+  setFavourite: (id: string, favourite: boolean) => Promise<void>;
+  /** Returns how many were new */
+  addAll: (drafts: EntryDraft[]) => Promise<number>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -60,7 +61,20 @@ export const VaultProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [masterPassword]);
 
-  const save = async (draft: LoginDraft, id?: string) => {
+  const setFavourite = async (id: string, favourite: boolean) => {
+    if (!masterPassword) return;
+    await StorageService.updateEntry(id, { favourite }, masterPassword);
+    await reload();
+  };
+
+  const addAll = async (drafts: EntryDraft[]) => {
+    if (!masterPassword) return 0;
+    const added = await StorageService.addEntries(drafts, masterPassword);
+    await reload();
+    return added;
+  };
+
+  const save = async (draft: EntryDraft, id?: string) => {
     if (!masterPassword) return;
     if (id) await StorageService.updateEntry(id, draft, masterPassword);
     else await StorageService.addEntry(draft, masterPassword);
@@ -74,7 +88,9 @@ export const VaultProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <VaultContext.Provider value={{ entries, failed, reload, save, remove }}>
+    <VaultContext.Provider
+      value={{ entries, failed, reload, save, setFavourite, addAll, remove }}
+    >
       {children}
     </VaultContext.Provider>
   );

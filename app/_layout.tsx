@@ -10,20 +10,34 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { AuthScreen } from "@/components/auth-screen";
+import { PrivacyCover } from "@/components/privacy-cover";
+import { SplashTransition } from "@/components/splash-transition";
 import { ToastProvider } from "@/components/toast";
 import { useColors } from "@/constants/theme";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import {
+  PreferencesProvider,
+  usePreferences,
+} from "@/contexts/preferences-context";
 import { ThemeProvider, useTheme } from "@/contexts/theme-context";
 import { VaultProvider } from "@/contexts/vault-context";
 import { deleteOldExports } from "@/services/backup";
+import { watchAutoLock } from "@/utils/auto-lock";
+
+// Keeps the vault underneath a screen that was opened by a link
+export const unstable_settings = { anchor: "index" };
 
 void SplashScreen.preventAutoHideAsync();
+// SplashTransition shows the same picture, so the native one can just go
+SplashScreen.setOptions({ fade: false, duration: 0 });
 
 function Screens() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, logout } = useAuth();
+  const { autoLock } = usePreferences();
   const { actualTheme } = useTheme();
   const colors = useColors();
   const [fontsLoaded, fontError] = useFonts({
@@ -34,9 +48,11 @@ function Screens() {
   });
   const ready = !isLoading && (fontsLoaded || fontError !== null);
 
+  const lock = useEffectEvent(logout);
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    if (!isAuthenticated) return;
+    return watchAutoLock(autoLock, () => lock());
+  }, [isAuthenticated, autoLock]);
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background);
@@ -47,26 +63,31 @@ function Screens() {
   if (!ready) return null;
 
   return (
-    <>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
-        <Stack.Screen name="index" options={{ animation: "none" }} />
-        <Stack.Protected guard={!isAuthenticated}>
-          <Stack.Screen name="auth" options={{ animation: "fade" }} />
-        </Stack.Protected>
-        <Stack.Protected guard={isAuthenticated}>
-          <Stack.Screen name="vault" options={{ animation: "fade" }} />
+    <SplashTransition ready={ready}>
+      {/* The lock screen isn't a route. Unlocking by navigating from one to the
+          vault left a blank screen on phones. */}
+      {isAuthenticated ? (
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        >
+          <Stack.Screen name="index" />
           <Stack.Screen name="login/[id]" />
           <Stack.Screen name="login/edit" options={{ presentation: "modal" }} />
           <Stack.Screen name="settings" />
-        </Stack.Protected>
-      </Stack>
+          <Stack.Screen
+            name="change-password"
+            options={{ presentation: "modal" }}
+          />
+        </Stack>
+      ) : (
+        <AuthScreen />
+      )}
+      {isAuthenticated && <PrivacyCover />}
       <StatusBar style={actualTheme === "dark" ? "light" : "dark"} />
-    </>
+    </SplashTransition>
   );
 }
 
@@ -74,13 +95,15 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AuthProvider>
-          <VaultProvider>
-            <ToastProvider>
-              <Screens />
-            </ToastProvider>
-          </VaultProvider>
-        </AuthProvider>
+        <PreferencesProvider>
+          <AuthProvider>
+            <VaultProvider>
+              <ToastProvider>
+                <Screens />
+              </ToastProvider>
+            </VaultProvider>
+          </AuthProvider>
+        </PreferencesProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

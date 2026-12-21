@@ -1,8 +1,10 @@
 import { BrandMark } from "@/components/brand-mark";
+import { useSplash } from "@/components/splash-transition";
 import { Button, Field, IconButton, Txt } from "@/components/ui";
 import { GUTTER, useColors } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
 import { BiometricService } from "@/services/biometric";
+import { useBiometrics } from "@/services/biometric-device";
 import { validatePasswordStrength } from "@/utils/encryption";
 import { passwordStrength } from "@/utils/strength";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -10,6 +12,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,7 +23,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function AuthScreen() {
+export function AuthScreen() {
   const { hasAccount } = useAuth();
   const [creating, setCreating] = useState(!hasAccount);
   return creating ? (
@@ -29,6 +32,26 @@ export default function AuthScreen() {
     <UnlockVault onStartOver={() => setCreating(true)} />
   );
 }
+
+const useKeyboardOpen = () => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const shown = Keyboard.addListener(
+      ios ? "keyboardWillShow" : "keyboardDidShow",
+      () => setOpen(true),
+    );
+    const hidden = Keyboard.addListener(
+      ios ? "keyboardWillHide" : "keyboardDidHide",
+      () => setOpen(false),
+    );
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return open;
+};
 
 /** A big moon off the right edge, with the form below it at thumb height */
 function Frame({
@@ -41,19 +64,27 @@ function Frame({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const moon = Math.min(width * 0.8, height * 0.34);
+  // Shrinks while typing, to keep the whole form above the keyboard
+  const typing = useKeyboardOpen();
+  const { moving, land } = useSplash();
+  const moonRef = useRef<React.ComponentRef<typeof View>>(null);
+  const moon = typing ? 64 : Math.min(width * 0.8, height * 0.34);
 
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[styles.fill, { backgroundColor: colors.background }]}
+      style={[
+        styles.fill,
+        // Outside the scroll view, so content never slides under the clock
+        { backgroundColor: colors.background, paddingTop: insets.top },
+      ]}
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.frame,
           {
-            paddingTop: insets.top + 20,
+            paddingTop: 20,
             paddingBottom: Math.max(insets.bottom, 12) + 12,
           },
         ]}
@@ -66,8 +97,22 @@ function Frame({
           accessibilityLabel="Nyxkey"
         />
         <View style={styles.fill} />
-        <View style={[styles.moon, { marginRight: -moon * 0.2 }]}>
-          <BrandMark size={moon} closed={closed} />
+        <View
+          ref={moonRef}
+          onLayout={() =>
+            moonRef.current?.measureInWindow((x, y) =>
+              land({ x, y, size: moon }),
+            )
+          }
+          style={[
+            typing
+              ? styles.smallMoon
+              : [styles.moon, { marginRight: -moon * 0.2 }],
+            // The splash screen's moon takes this place
+            moving && styles.hidden,
+          ]}
+        >
+          <BrandMark size={moon} closed={moving ? 1 : closed} />
         </View>
         {children}
       </ScrollView>
@@ -89,21 +134,11 @@ function UnlockVault({ onStartOver }: { onStartOver: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [biometrics, setBiometrics] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const biometrics = useBiometrics();
 
   useEffect(() => {
-    const check = async () => {
-      try {
-        setBiometrics(
-          (await LocalAuthentication.hasHardwareAsync()) &&
-            (await LocalAuthentication.isEnrolledAsync()) &&
-            (await BiometricService.isEnabled()),
-        );
-      } catch {
-        setBiometrics(false);
-      }
-    };
-    void check();
+    BiometricService.isEnabled().then(setEnabled, () => setEnabled(false));
   }, []);
 
   const unlock = async () => {
@@ -142,9 +177,9 @@ function UnlockVault({ onStartOver }: { onStartOver: () => void }) {
 
       if (saved === null) {
         await BiometricService.disable();
-        setBiometrics(false);
+        setEnabled(false);
         setError(
-          "Your phone's biometrics changed, so biometric unlock is off. Use your master password, then turn it on again in Settings.",
+          `Your phone\'s biometrics changed, so ${biometrics.inlineName} is off. Use your master password, then turn it on again in Settings.`,
         );
         return;
       }
@@ -155,11 +190,11 @@ function UnlockVault({ onStartOver }: { onStartOver: () => void }) {
         return;
       }
       setBusy(false);
-      setError("Biometric unlock didn't work. Use your master password.");
+      setError(`${biometrics.name} didn't work. Use your master password.`);
     } catch (e) {
       console.error("Biometric unlock error:", e);
       setBusy(false);
-      setError("Biometric unlock didn't work. Use your master password.");
+      setError(`${biometrics.name} didn't work. Use your master password.`);
     }
   };
 
@@ -199,10 +234,10 @@ function UnlockVault({ onStartOver }: { onStartOver: () => void }) {
           onPress={unlock}
           style={styles.fill}
         />
-        {biometrics && (
+        {enabled && biometrics.available && (
           <IconButton
-            icon={Platform.OS === "ios" ? "scan" : "finger-print"}
-            label="Unlock with biometrics"
+            icon={biometrics.icon}
+            label={biometrics.unlockLabel}
             disabled={busy}
             onPress={unlockWithBiometrics}
             style={[styles.biometric, { backgroundColor: colors.sunken }]}
@@ -283,8 +318,8 @@ function CreateVault({ onBack }: { onBack?: () => void }) {
   };
 
   return (
-    // The moon closes as the password gets stronger
-    <Frame closed={passwordStrength(password).score}>
+    // Once typing starts, the moon opens and closes with the password's strength
+    <Frame closed={password ? passwordStrength(password).score : 1}>
       <Txt variant="title" accessibilityRole="header">
         Choose a master password
       </Txt>
@@ -343,6 +378,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   frame: { flexGrow: 1, paddingHorizontal: GUTTER, overflow: "hidden" },
   wordmark: { width: 118, height: 37, marginLeft: -4 },
+  hidden: { opacity: 0 },
+  smallMoon: { marginTop: 8, marginBottom: 12 },
   moon: { alignSelf: "flex-end", marginTop: 36, marginBottom: 28 },
   next: { marginTop: 18 },
   hint: { marginTop: 10 },
