@@ -66,7 +66,7 @@ scripts/        IPA packaging
 
 ## Builds and releases
 
-[`build.yml`](.github/workflows/build.yml) builds the IPA and APK on every push to `master`, on pull requests, and on demand from the Actions tab. Each run keeps both files as artifacts for 30 days. Changes that only touch Markdown files are skipped.
+[`build.yml`](.github/workflows/build.yml) runs the tests and builds the APK on every push to `master` and on pull requests. macOS runners are limited, so the IPA is only built for release tags and when you start the workflow from the Actions tab. Files are kept as artifacts for 30 days. Changes that only touch Markdown files are skipped.
 
 To publish a release, update `version` in `app.json` and `package.json`, then push a matching tag:
 
