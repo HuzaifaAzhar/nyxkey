@@ -1,3 +1,4 @@
+import { BiometricService } from "@/services/biometric";
 import type { PasswordEntry, PasswordVault, User } from "@/types/password";
 import {
   clearKeyCache,
@@ -380,8 +381,7 @@ export class StorageService {
       clearKeyCache();
 
       // Clear biometric data
-      await AsyncStorage.removeItem("biometric_enabled");
-      await AsyncStorage.removeItem("cached_master_password");
+      await BiometricService.disable();
 
       // Disable data protection since user explicitly cleared
       await AsyncStorage.removeItem(DATA_PROTECTION_KEY);

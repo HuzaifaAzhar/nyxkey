@@ -1,12 +1,14 @@
 import { useAuth } from "@/contexts/auth-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useThemeColors } from "@/hooks/use-theme-colors";
+import { BiometricService } from "@/services/biometric";
 import { StorageService } from "@/services/storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
 import React, { useEffect, useState } from "react";
 import {
@@ -44,16 +46,14 @@ export default function SettingsScreen() {
   const checkBiometricAvailability = async () => {
     const compatible = await LocalAuthentication.hasHardwareAsync();
     const enrolled = await LocalAuthentication.isEnrolledAsync();
-    setBiometricAvailable(compatible && enrolled);
+    setBiometricAvailable(
+      compatible && enrolled && SecureStore.canUseBiometricAuthentication(),
+    );
   };
 
   const loadBiometricPreference = async () => {
     try {
-      const AsyncStorage = (
-        await import("@react-native-async-storage/async-storage")
-      ).default;
-      const enabled = await AsyncStorage.getItem("biometric_enabled");
-      setBiometricEnabled(enabled === "true");
+      setBiometricEnabled(await BiometricService.isEnabled());
     } catch (error) {
       console.error("Error loading biometric preference:", error);
     }
@@ -119,31 +119,20 @@ export default function SettingsScreen() {
           ? "Touch ID"
           : "Biometric";
 
-      // Request biometric authentication to trigger permission
-      console.log("[Biometric Setup] Requesting biometric authentication...");
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: `Authenticate with ${biometricType} to enable biometric login`,
-        fallbackLabel: "Cancel",
-        cancelLabel: "Cancel",
-        disableDeviceFallback: true,
-      });
-      console.log("[Biometric Setup] Authentication result:", result);
+      // Android asks for biometrics when the password is saved. iOS doesn't, so
+      // ask here, which also triggers the Face ID permission.
+      const authenticated =
+        Platform.OS === "android" ||
+        (
+          await LocalAuthentication.authenticateAsync({
+            promptMessage: `Authenticate with ${biometricType} to enable biometric login`,
+            cancelLabel: "Cancel",
+            disableDeviceFallback: true,
+          })
+        ).success;
 
-      if (result.success) {
-        console.log(
-          "[Biometric Setup] Authentication successful, caching password...",
-        );
-        const AsyncStorage = (
-          await import("@react-native-async-storage/async-storage")
-        ).default;
-
-        // Cache the master password for biometric login
-        await AsyncStorage.setItem("cached_master_password", password);
-        console.log("[Biometric Setup] Password cached");
-
-        await AsyncStorage.setItem("biometric_enabled", "true");
-        console.log("[Biometric Setup] Biometric enabled flag set");
-
+      if (authenticated) {
+        await BiometricService.enable(password);
         setBiometricEnabled(true);
         setShowPasswordModal(false);
         setPasswordInput("");
@@ -187,11 +176,7 @@ export default function SettingsScreen() {
       setShowPasswordModal(true);
     } else {
       try {
-        const AsyncStorage = (
-          await import("@react-native-async-storage/async-storage")
-        ).default;
-        await AsyncStorage.setItem("biometric_enabled", "false");
-        await AsyncStorage.removeItem("cached_master_password");
+        await BiometricService.disable();
         setBiometricEnabled(false);
         Alert.alert(
           "Disabled",

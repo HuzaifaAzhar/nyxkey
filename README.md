@@ -43,6 +43,7 @@ npm ci
 | `npm run ios` | Build and run on iOS |
 | `npm run android` | Build and run on Android |
 | `npm start` | Start the dev server for an installed development build |
+| `npm test` | Run the unit tests |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Check types |
 
@@ -57,8 +58,9 @@ constants/      Colours and theme values
 contexts/       Authentication and theme state
 hooks/          Theme hooks
 services/       Vault storage, import and export
+tests/          Unit tests and native module mocks
 types/          TypeScript types
-utils/          Encryption, password validation and generator
+utils/          Encryption, clipboard, password validation and generator
 scripts/        IPA packaging
 ```
 
@@ -77,17 +79,21 @@ The workflow creates the GitHub release and attaches both files. The APK is sign
 
 ## Security
 
-- The vault is encrypted with AES-256 (CryptoJS) using the master password, then saved with Expo SecureStore (Keychain on iOS, Keystore-backed storage on Android).
-- The master password is checked against a SHA-256 hash, also kept in SecureStore.
+- The vault is encrypted with AES-256-GCM, then saved with Expo SecureStore (Keychain on iOS, Keystore-backed storage on Android).
+- The encryption key is derived from the master password with PBKDF2-SHA256, using 600,000 iterations and a random salt.
+- Neither the master password nor a hash of it is stored. Logging in means decrypting the vault.
+- Biometric unlock is optional. It keeps the master password in the Keychain or Keystore, which only releases it after a biometric check and drops it if your enrolled biometrics change.
+- Generated passwords come from the system's secure random source.
+- Copied passwords are cleared from the clipboard after 30 seconds. If the app is in the background by then, they're cleared when you return to it.
+
+Accounts from older versions are upgraded at the next login, and their encrypted backups can still be imported. Backups made from this version on can't be opened by older versions.
 
 ### Known limitations
 
 This project hasn't had a security audit. Consider these before trusting it with important passwords:
 
-- **Biometric unlock stores the master password unencrypted** in the app's AsyncStorage. Leave it off if that matters to you.
-- The master password hash is unsalted, and key derivation is CryptoJS's default rather than a slow function such as Argon2 or PBKDF2 with a high iteration count.
-- The password generator uses `Math.random()`, which isn't cryptographically secure.
-- Copied passwords stay on the clipboard until something replaces them.
+- Clearing the app's storage in Android settings, or uninstalling the app, deletes the vault.
+- If the app is closed within 30 seconds of copying a password, the clipboard isn't cleared.
 - Plain text exports can be read by anyone with the file, and can't be imported back.
 - Entering a different password for a backup during import only works on iOS.
 

@@ -12,3 +12,4 @@ export const getItemAsync = async (key) => {
 };
 export const deleteItemAsync = async (key) => void items.delete(key);
 export const canUseBiometricAuthentication = () => true;
+export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 1;

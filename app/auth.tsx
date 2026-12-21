@@ -1,5 +1,6 @@
 import { useAuth } from "@/contexts/auth-context";
 import { useThemeColors } from "@/hooks/use-theme-colors";
+import { BiometricService } from "@/services/biometric";
 import { validatePasswordStrength } from "@/utils/encryption";
 import { Ionicons } from "@expo/vector-icons";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -28,7 +29,6 @@ export default function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
-  const [storedPassword, setStoredPassword] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSignupMode && hasAccount) {
@@ -38,46 +38,11 @@ export default function AuthScreen() {
 
   const checkBiometric = async () => {
     try {
-      console.log("[Biometric] Checking biometric availability...");
-      const compatible = await LocalAuthentication.hasHardwareAsync();
-      console.log("[Biometric] Hardware compatible:", compatible);
-
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      console.log("[Biometric] User enrolled:", enrolled);
-
-      const supportedTypes =
-        await LocalAuthentication.supportedAuthenticationTypesAsync();
-      console.log("[Biometric] Supported types:", supportedTypes);
-      console.log(
-        "[Biometric] Face ID:",
-        supportedTypes.includes(
-          LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION,
-        ),
-      );
-      console.log(
-        "[Biometric] Touch ID:",
-        supportedTypes.includes(
-          LocalAuthentication.AuthenticationType.FINGERPRINT,
-        ),
-      );
-
-      const AsyncStorage = (
-        await import("@react-native-async-storage/async-storage")
-      ).default;
-      const enabled = await AsyncStorage.getItem("biometric_enabled");
-      console.log("[Biometric] Setting enabled:", enabled);
-
-      const savedPassword = await AsyncStorage.getItem(
-        "cached_master_password",
-      );
-      console.log("[Biometric] Password cached:", !!savedPassword);
-
-      const isAvailable =
-        compatible && enrolled && enabled === "true" && !!savedPassword;
-      console.log("[Biometric] Final availability:", isAvailable);
-
-      setBiometricAvailable(isAvailable);
-      setStoredPassword(savedPassword);
+      const available =
+        (await LocalAuthentication.hasHardwareAsync()) &&
+        (await LocalAuthentication.isEnrolledAsync()) &&
+        (await BiometricService.isEnabled());
+      setBiometricAvailable(available);
     } catch (error) {
       console.error("[Biometric] Error checking biometric:", error);
       setBiometricAvailable(false);
@@ -86,68 +51,45 @@ export default function AuthScreen() {
 
   const handleBiometricAuth = async () => {
     try {
-      console.log("[Biometric] Starting biometric authentication...");
-      console.log("[Biometric] Platform:", Platform.OS);
-      console.log("[Biometric] Has cached password:", !!storedPassword);
+      const legacyPassword = await BiometricService.getLegacyPassword();
+      let savedPassword: string | null;
 
-      // Check which biometric type is available
-      const supportedTypes =
-        await LocalAuthentication.supportedAuthenticationTypesAsync();
-      const hasFaceID = supportedTypes.includes(
-        LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION,
-      );
-      const hasTouchID = supportedTypes.includes(
-        LocalAuthentication.AuthenticationType.FINGERPRINT,
-      );
+      if (legacyPassword !== null) {
+        const result = await LocalAuthentication.authenticateAsync({
+          promptMessage: "Authenticate to access your passwords",
+          cancelLabel: "Cancel",
+          disableDeviceFallback: true,
+        });
+        if (!result.success) return;
+        savedPassword = legacyPassword;
+      } else {
+        // The system shows the biometric prompt before releasing the password
+        try {
+          savedPassword = await BiometricService.getPassword();
+        } catch (error) {
+          console.log("[Biometric] Not authenticated:", error);
+          return;
+        }
+      }
 
-      console.log("[Biometric] Face ID available:", hasFaceID);
-      console.log("[Biometric] Touch ID available:", hasTouchID);
-
-      if (!hasFaceID && !hasTouchID) {
+      if (savedPassword === null) {
+        await BiometricService.disable();
+        setBiometricAvailable(false);
         Alert.alert(
-          "Biometric Not Set Up",
-          "Please set up Face ID or Touch ID in your device Settings to use biometric login.",
+          "Biometric Login Turned Off",
+          "Your device's biometrics have changed. Log in with your master password, then turn biometric login on again in Settings.",
         );
         return;
       }
 
-      const biometricType = hasFaceID
-        ? "Face ID"
-        : hasTouchID
-          ? "Touch ID"
-          : "Biometric";
-
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: `Use ${biometricType} to access your passwords`,
-        fallbackLabel: "Use Password",
-        cancelLabel: "Cancel",
-        disableDeviceFallback: true,
-      });
-
-      console.log("[Biometric] Authentication result:", result);
-
-      if (result.success && storedPassword) {
-        console.log(
-          "[Biometric] Authentication successful, attempting login...",
-        );
-        setIsLoading(true);
-        const success = await login(storedPassword);
-        console.log("[Biometric] Login result:", success);
-
-        if (success) {
-          console.log("[Biometric] Navigating to password manager");
-          router.replace("/password-manager");
-        } else {
-          console.error("[Biometric] Login failed with cached password");
-          Alert.alert(
-            "Error",
-            "Authentication failed. Please use your master password.",
-          );
-        }
-        setIsLoading(false);
+      setIsLoading(true);
+      if (await login(savedPassword)) {
+        await BiometricService.migrateLegacyPassword(savedPassword, false);
+        router.replace("/password-manager");
       } else {
-        console.log(
-          "[Biometric] Authentication not successful or no cached password",
+        Alert.alert(
+          "Error",
+          "Authentication failed. Please use your master password.",
         );
       }
     } catch (error) {
@@ -156,6 +98,8 @@ export default function AuthScreen() {
         "Error",
         `Biometric authentication failed: ${error instanceof Error ? error.message : "Unknown error"}`,
       );
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -201,23 +145,11 @@ export default function AuthScreen() {
         );
       } else {
         console.log("Authentication successful!");
-        // Cache password for biometric auth if enabled
         if (!isSignupMode) {
           try {
-            console.log("[Biometric] Checking if should cache password...");
-            const AsyncStorage = (
-              await import("@react-native-async-storage/async-storage")
-            ).default;
-            const biometricEnabled =
-              await AsyncStorage.getItem("biometric_enabled");
-            console.log("[Biometric] Biometric enabled:", biometricEnabled);
-
-            if (biometricEnabled === "true") {
-              await AsyncStorage.setItem("cached_master_password", password);
-              console.log("[Biometric] Password cached successfully");
-            }
+            await BiometricService.migrateLegacyPassword(password, true);
           } catch (error) {
-            console.error("[Biometric] Error caching password:", error);
+            console.error("[Biometric] Error moving saved password:", error);
           }
         }
         // Navigate to password manager on success
