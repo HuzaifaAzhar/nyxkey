@@ -101,33 +101,44 @@ export const validatePasswordStrength = (
 };
 
 /**
+ * Returns an unbiased random integer from 0 to max - 1, using the system's
+ * secure random source
+ */
+const secureRandomInt = (max: number): number => {
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buffer = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buffer);
+  } while (buffer[0] >= limit);
+  return buffer[0] % max;
+};
+
+/**
  * Generates a random secure password
- * @param length - Length of the password
+ * @param length - Length of the password (at least 4)
  * @returns Generated password
  */
 export const generateSecurePassword = (length: number = 16): string => {
-  const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const lowercase = "abcdefghijklmnopqrstuvwxyz";
-  const numbers = "0123456789";
-  const special = "!@#$%^&*()_+-=[]{}|;:,.<>?";
+  const groups = [
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "abcdefghijklmnopqrstuvwxyz",
+    "0123456789",
+    "!@#$%^&*()_+-=[]{}|;:,.<>?",
+  ];
+  const allChars = groups.join("");
+  const pick = (chars: string) => chars[secureRandomInt(chars.length)];
 
-  const allChars = uppercase + lowercase + numbers + special;
-  let password = "";
-
-  // Ensure at least one character from each category
-  password += uppercase[Math.floor(Math.random() * uppercase.length)];
-  password += lowercase[Math.floor(Math.random() * lowercase.length)];
-  password += numbers[Math.floor(Math.random() * numbers.length)];
-  password += special[Math.floor(Math.random() * special.length)];
-
-  // Fill the rest randomly
-  for (let i = password.length; i < length; i++) {
-    password += allChars[Math.floor(Math.random() * allChars.length)];
+  // At least one character from each group, then fill the rest randomly
+  const password = groups.map(pick);
+  while (password.length < length) {
+    password.push(pick(allChars));
   }
 
-  // Shuffle the password
-  return password
-    .split("")
-    .sort(() => Math.random() - 0.5)
-    .join("");
+  // Fisher-Yates shuffle
+  for (let i = password.length - 1; i > 0; i--) {
+    const j = secureRandomInt(i + 1);
+    [password[i], password[j]] = [password[j], password[i]];
+  }
+
+  return password.join("");
 };
