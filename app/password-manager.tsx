@@ -2,6 +2,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 import { StorageService } from "@/services/storage";
 import { PasswordEntry } from "@/types/password";
+import { CLIPBOARD_CLEAR_SECONDS, copySecret } from "@/utils/clipboard";
 import { generateSecurePassword } from "@/utils/encryption";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -168,6 +169,14 @@ export default function PasswordManagerScreen() {
   const copyToClipboard = async (text: string, label: string) => {
     await Clipboard.setStringAsync(text);
     Alert.alert("Copied", `${label} copied to clipboard`);
+  };
+
+  const copyPassword = async (password: string) => {
+    await copySecret(password);
+    Alert.alert(
+      "Copied",
+      `Password copied. It will be cleared from the clipboard in ${CLIPBOARD_CLEAR_SECONDS} seconds.`,
+    );
   };
 
   const generatePassword = () => {
@@ -458,7 +467,7 @@ export default function PasswordManagerScreen() {
             />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => copyToClipboard(item.password, "Password")}
+            onPress={() => copyPassword(item.password)}
           >
             <Ionicons
               name="copy"
