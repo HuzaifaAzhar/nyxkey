@@ -265,14 +265,18 @@ const secureRandomInt = (max: number): number => {
 /**
  * Generates a random secure password
  * @param length - Length of the password (at least 4)
+ * @param symbols - Whether to include symbols
  * @returns Generated password
  */
-export const generateSecurePassword = (length: number = 16): string => {
+export const generateSecurePassword = (
+  length: number = 16,
+  symbols: boolean = true,
+): string => {
   const groups = [
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
     "abcdefghijklmnopqrstuvwxyz",
     "0123456789",
-    "!@#$%^&*()_+-=[]{}|;:,.<>?",
+    ...(symbols ? ["!@#$%^&*()_+-=[]{}|;:,.<>?"] : []),
   ];
   const allChars = groups.join("");
   const pick = (chars: string) => chars[secureRandomInt(chars.length)];

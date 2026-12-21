@@ -1,12 +1,12 @@
 import { BrandMark } from "@/components/brand-mark";
+import { Button, Field, IconButton, Txt } from "@/components/ui";
+import { GUTTER, useColors } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
-import { useThemeColors } from "@/hooks/use-theme-colors";
 import { BiometricService } from "@/services/biometric";
 import { validatePasswordStrength } from "@/utils/encryption";
-import { Ionicons } from "@expo/vector-icons";
+import { passwordStrength } from "@/utils/strength";
 import * as LocalAuthentication from "expo-local-authentication";
-import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -14,23 +14,225 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const REQUIREMENTS = [
-  { label: "8 or more characters", met: (p: string) => p.length >= 8 },
-  { label: "An uppercase letter", met: (p: string) => /[A-Z]/.test(p) },
-  { label: "A lowercase letter", met: (p: string) => /[a-z]/.test(p) },
-  { label: "A number", met: (p: string) => /[0-9]/.test(p) },
-  {
-    label: "A symbol",
-    met: (p: string) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(p),
-  },
-];
+export default function AuthScreen() {
+  const { hasAccount } = useAuth();
+  const [creating, setCreating] = useState(!hasAccount);
+  return creating ? (
+    <CreateVault onBack={hasAccount ? () => setCreating(false) : undefined} />
+  ) : (
+    <UnlockVault onStartOver={() => setCreating(true)} />
+  );
+}
+
+/** A big moon off the right edge, with the form below it at thumb height */
+function Frame({
+  closed,
+  children,
+}: {
+  closed: number;
+  children: React.ReactNode;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const moon = Math.min(width * 0.8, height * 0.34);
+
+  return (
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[styles.fill, { backgroundColor: colors.background }]}
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.frame,
+          {
+            paddingTop: insets.top + 20,
+            paddingBottom: Math.max(insets.bottom, 12) + 12,
+          },
+        ]}
+      >
+        <Image
+          source={require("@/assets/images/wordmark.png")}
+          style={styles.wordmark}
+          tintColor={colors.text}
+          resizeMode="contain"
+          accessibilityLabel="Nyxkey"
+        />
+        <View style={styles.fill} />
+        <View style={[styles.moon, { marginRight: -moon * 0.2 }]}>
+          <BrandMark size={moon} closed={closed} />
+        </View>
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Problem({ children }: { children: string | null }) {
+  return children ? (
+    <Txt tone="danger" accessibilityLiveRegion="polite" style={styles.hint}>
+      {children}
+    </Txt>
+  ) : null;
+}
+
+function UnlockVault({ onStartOver }: { onStartOver: () => void }) {
+  const { login } = useAuth();
+  const colors = useColors();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [biometrics, setBiometrics] = useState(false);
+
+  useEffect(() => {
+    const check = async () => {
+      try {
+        setBiometrics(
+          (await LocalAuthentication.hasHardwareAsync()) &&
+            (await LocalAuthentication.isEnrolledAsync()) &&
+            (await BiometricService.isEnabled()),
+        );
+      } catch {
+        setBiometrics(false);
+      }
+    };
+    void check();
+  }, []);
+
+  const unlock = async () => {
+    if (!password || busy) return;
+    setBusy(true);
+    if (await login(password)) {
+      try {
+        await BiometricService.migrateLegacyPassword(password, true);
+      } catch (e) {
+        console.error("Error moving saved password:", e);
+      }
+      return;
+    }
+    setBusy(false);
+    setError("That's not the right master password.");
+  };
+
+  const unlockWithBiometrics = async () => {
+    try {
+      let saved = await BiometricService.getLegacyPassword();
+      if (saved !== null) {
+        const result = await LocalAuthentication.authenticateAsync({
+          promptMessage: "Unlock your vault",
+          cancelLabel: "Cancel",
+          disableDeviceFallback: true,
+        });
+        if (!result.success) return;
+      } else {
+        // The system shows the biometric prompt before releasing the password
+        try {
+          saved = await BiometricService.getPassword();
+        } catch {
+          return;
+        }
+      }
+
+      if (saved === null) {
+        await BiometricService.disable();
+        setBiometrics(false);
+        setError(
+          "Your phone's biometrics changed, so biometric unlock is off. Use your master password, then turn it on again in Settings.",
+        );
+        return;
+      }
+
+      setBusy(true);
+      if (await login(saved)) {
+        await BiometricService.migrateLegacyPassword(saved, false);
+        return;
+      }
+      setBusy(false);
+      setError("Biometric unlock didn't work. Use your master password.");
+    } catch (e) {
+      console.error("Biometric unlock error:", e);
+      setBusy(false);
+      setError("Biometric unlock didn't work. Use your master password.");
+    }
+  };
+
+  const forgot = () =>
+    Alert.alert(
+      "Forgot your master password?",
+      "Nobody can recover it, and this vault can't be opened without it. You can replace it with a new vault, then import a backup if you have one.",
+      [
+        { text: "Keep trying", style: "cancel" },
+        { text: "Start a new vault", onPress: onStartOver },
+      ],
+    );
+
+  return (
+    <Frame closed={busy ? 0 : 1}>
+      <Txt variant="title" accessibilityRole="header">
+        Your vault is locked
+      </Txt>
+      <Field
+        label="Master password"
+        secret
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError(null);
+        }}
+        onSubmitEditing={unlock}
+        returnKeyType="go"
+        autoComplete="off"
+        style={styles.next}
+      />
+      <Problem>{error}</Problem>
+      <View style={styles.actions}>
+        <Button
+          label={busy ? "Unlocking" : "Unlock"}
+          disabled={busy || !password}
+          onPress={unlock}
+          style={styles.fill}
+        />
+        {biometrics && (
+          <IconButton
+            icon={Platform.OS === "ios" ? "scan" : "finger-print"}
+            label="Unlock with biometrics"
+            disabled={busy}
+            onPress={unlockWithBiometrics}
+            style={[styles.biometric, { backgroundColor: colors.sunken }]}
+          />
+        )}
+      </View>
+      <Txt
+        variant="small"
+        tone="textMuted"
+        accessibilityRole="button"
+        onPress={forgot}
+        style={styles.footer}
+      >
+        Forgot your master password?
+      </Txt>
+    </Frame>
+  );
+}
+
+/** What the master password still needs, as one sentence */
+const nextRequirement = (password: string): string => {
+  if (!password) {
+    return "Use at least 8 characters, with capitals, numbers and symbols.";
+  }
+  const { isValid, message } = validatePasswordStrength(password);
+  if (!isValid) return `${message.replace("Password must", "It must")}.`;
+  return passwordStrength(password).label === "Strong"
+    ? "That's a strong password."
+    : "That works. A longer one is harder to guess.";
+};
 
 const confirmReplaceVault = () =>
   new Promise<boolean>((resolve) => {
@@ -38,7 +240,11 @@ const confirmReplaceVault = () =>
       "Replace your vault?",
       "This phone already has a vault. Creating a new one permanently deletes every login in it.",
       [
-        { text: "Keep my vault", style: "cancel", onPress: () => resolve(false) },
+        {
+          text: "Keep my vault",
+          style: "cancel",
+          onPress: () => resolve(false),
+        },
         {
           text: "Delete and replace",
           style: "destructive",
@@ -49,430 +255,98 @@ const confirmReplaceVault = () =>
     );
   });
 
-export default function AuthScreen() {
-  const { hasAccount, login, signup } = useAuth();
-  const colors = useThemeColors();
-  const router = useRouter();
-  const [isSignupMode, setIsSignupMode] = useState(!hasAccount);
+function CreateVault({ onBack }: { onBack?: () => void }) {
+  const { signup, hasAccount } = useAuth();
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [repeat, setRepeat] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const repeatRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const { isValid } = validatePasswordStrength(password);
 
-  useEffect(() => {
-    if (!isSignupMode && hasAccount) {
-      checkBiometric();
-    }
-  }, [isSignupMode, hasAccount]);
-
-  const checkBiometric = async () => {
-    try {
-      const available =
-        (await LocalAuthentication.hasHardwareAsync()) &&
-        (await LocalAuthentication.isEnrolledAsync()) &&
-        (await BiometricService.isEnabled());
-      setBiometricAvailable(available);
-    } catch (error) {
-      console.error("[Biometric] Error checking biometric:", error);
-      setBiometricAvailable(false);
-    }
-  };
-
-  const handleBiometricAuth = async () => {
-    try {
-      const legacyPassword = await BiometricService.getLegacyPassword();
-      let savedPassword: string | null;
-
-      if (legacyPassword !== null) {
-        const result = await LocalAuthentication.authenticateAsync({
-          promptMessage: "Authenticate to access your passwords",
-          cancelLabel: "Cancel",
-          disableDeviceFallback: true,
-        });
-        if (!result.success) return;
-        savedPassword = legacyPassword;
-      } else {
-        // The system shows the biometric prompt before releasing the password
-        try {
-          savedPassword = await BiometricService.getPassword();
-        } catch (error) {
-          console.log("[Biometric] Not authenticated:", error);
-          return;
-        }
-      }
-
-      if (savedPassword === null) {
-        await BiometricService.disable();
-        setBiometricAvailable(false);
-        Alert.alert(
-          "Biometric Login Turned Off",
-          "Your device's biometrics have changed. Log in with your master password, then turn biometric login on again in Settings.",
-        );
-        return;
-      }
-
-      setIsLoading(true);
-      if (await login(savedPassword)) {
-        await BiometricService.migrateLegacyPassword(savedPassword, false);
-        router.replace("/password-manager");
-      } else {
-        Alert.alert(
-          "Error",
-          "Authentication failed. Please use your master password.",
-        );
-      }
-    } catch (error) {
-      console.error("[Biometric] Biometric auth error:", error);
-      Alert.alert(
-        "Error",
-        `Biometric authentication failed: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAuth = async () => {
-    if (!password) {
-      Alert.alert("Error", "Please enter a password");
+  const create = async () => {
+    if (!isValid || busy) return;
+    if (password !== repeat) {
+      setError("The two passwords don't match.");
       return;
     }
-
-    if (isSignupMode) {
-      // Signup flow
-      const validation = validatePasswordStrength(password);
-      if (!validation.isValid) {
-        Alert.alert("Weak Password", validation.message);
-        return;
-      }
-
-      if (password !== confirmPassword) {
-        Alert.alert("Error", "Passwords do not match");
-        return;
-      }
-
-      if (hasAccount && !(await confirmReplaceVault())) return;
-    }
-
-    setIsLoading(true);
-
+    if (hasAccount && !(await confirmReplaceVault())) return;
+    setBusy(true);
     try {
-      console.log(
-        "Attempting authentication...",
-        isSignupMode ? "Signup" : "Login",
-      );
-      const success = isSignupMode
-        ? await signup(password)
-        : await login(password);
-
-      console.log("Authentication result:", success);
-
-      if (!success) {
-        Alert.alert(
-          "Error",
-          isSignupMode
-            ? "Failed to create account. Please try again."
-            : "Invalid master password",
-        );
-      } else {
-        console.log("Authentication successful!");
-        if (!isSignupMode) {
-          try {
-            await BiometricService.migrateLegacyPassword(password, true);
-          } catch (error) {
-            console.error("[Biometric] Error moving saved password:", error);
-          }
-        }
-        // Navigate to password manager on success
-        router.replace("/password-manager");
-      }
-    } catch (error) {
-      console.error("Authentication error:", error);
-      Alert.alert(
-        "Error",
-        `An error occurred: ${error instanceof Error ? error.message : "Please try again."}`,
-      );
-    } finally {
-      setIsLoading(false);
+      // The old vault's saved biometric password would no longer work
+      if (hasAccount) await BiometricService.disable();
+      await signup(password);
+    } catch {
+      setBusy(false);
+      setError("Your vault couldn't be saved. Try again.");
     }
   };
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
-      edges={["top", "left", "right", "bottom"]}
-    >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={[styles.container, { backgroundColor: colors.background }]}
+    // The moon closes as the password gets stronger
+    <Frame closed={passwordStrength(password).score}>
+      <Txt variant="title" accessibilityRole="header">
+        Choose a master password
+      </Txt>
+      <Txt
+        tone={isValid ? "link" : "textMuted"}
+        accessibilityLiveRegion="polite"
+        style={styles.hint}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.header}>
-            <BrandMark size={96} />
-            <Image
-              source={require("@/assets/images/wordmark.png")}
-              style={styles.wordmark}
-              tintColor={colors.text}
-              resizeMode="contain"
-              accessibilityLabel="Nyxkey"
-            />
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              {isSignupMode ? "Create your vault" : "Your vault is locked"}
-            </Text>
-          </View>
-
-          <View>
-            <Text style={[styles.label, { color: colors.text }]}>
-              Master password
-            </Text>
-            <View style={styles.passwordContainer}>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    borderColor: colors.inputBorder,
-                    backgroundColor: colors.inputBackground,
-                    color: colors.text,
-                  },
-                ]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Enter your master password"
-                placeholderTextColor={colors.placeholderText}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <TouchableOpacity
-                style={styles.eyeIcon}
-                onPress={() => setShowPassword(!showPassword)}
-              >
-                <Ionicons
-                  name={showPassword ? "eye-off" : "eye"}
-                  size={24}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {isSignupMode && (
-              <>
-                <Text style={[styles.label, { color: colors.text }]}>
-                  Confirm master password
-                </Text>
-                <View style={styles.passwordContainer}>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      {
-                        borderColor: colors.inputBorder,
-                        backgroundColor: colors.inputBackground,
-                        color: colors.text,
-                      },
-                    ]}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    placeholder="Enter it again"
-                    placeholderTextColor={colors.placeholderText}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                </View>
-
-                <View style={styles.requirements}>
-                  {REQUIREMENTS.map(({ label, met }) => {
-                    const done = met(password);
-                    return (
-                      <View key={label} style={styles.requirement}>
-                        <Ionicons
-                          name={done ? "checkmark-circle" : "ellipse-outline"}
-                          size={18}
-                          color={done ? colors.success : colors.textTertiary}
-                        />
-                        <Text
-                          style={[
-                            styles.requirementText,
-                            { color: done ? colors.text : colors.textSecondary },
-                          ]}
-                        >
-                          {label}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              </>
-            )}
-
-            <TouchableOpacity
-              style={[
-                styles.button,
-                { backgroundColor: colors.primary },
-                isLoading && styles.buttonDisabled,
-              ]}
-              onPress={handleAuth}
-              disabled={isLoading}
-            >
-              <Text style={[styles.buttonText, { color: colors.buttonText }]}>
-                {isLoading
-                  ? "Please wait..."
-                  : isSignupMode
-                    ? "Create vault"
-                    : "Unlock"}
-              </Text>
-            </TouchableOpacity>
-
-            {!isSignupMode && biometricAvailable && (
-              <TouchableOpacity
-                style={[
-                  styles.biometricButton,
-                  { borderColor: colors.primary },
-                ]}
-                onPress={handleBiometricAuth}
-                disabled={isLoading}
-              >
-                <Ionicons
-                  name="finger-print"
-                  size={24}
-                  color={colors.primary}
-                />
-                <Text style={[styles.biometricText, { color: colors.primary }]}>
-                  Unlock with biometrics
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {hasAccount && (
-              <TouchableOpacity
-                style={styles.toggleButton}
-                onPress={() => {
-                  setIsSignupMode(!isSignupMode);
-                  setPassword("");
-                  setConfirmPassword("");
-                }}
-              >
-                <Text style={[styles.toggleText, { color: colors.primary }]}>
-                  {isSignupMode
-                    ? "Back to unlock"
-                    : "Start over with a new vault"}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <Text style={[styles.warningText, { color: colors.textSecondary }]}>
-              Nobody can recover your master password, so keep it somewhere
-              safe.
-            </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        {nextRequirement(password)}
+      </Txt>
+      <Field
+        label="Master password"
+        secret
+        value={password}
+        onChangeText={setPassword}
+        onSubmitEditing={() => repeatRef.current?.focus()}
+        submitBehavior="submit"
+        returnKeyType="next"
+        autoComplete="off"
+        style={styles.next}
+      />
+      <Field
+        label="Repeat it"
+        secret
+        inputRef={repeatRef}
+        value={repeat}
+        onChangeText={(text) => {
+          setRepeat(text);
+          setError(null);
+        }}
+        onSubmitEditing={create}
+        returnKeyType="go"
+        autoComplete="off"
+        style={styles.next}
+      />
+      <Problem>{error}</Problem>
+      <View style={styles.actions}>
+        {onBack && (
+          <Button label="Back" quiet disabled={busy} onPress={onBack} />
+        )}
+        <Button
+          label={busy ? "Creating" : "Create vault"}
+          disabled={busy || !isValid || !repeat}
+          onPress={create}
+          style={styles.fill}
+        />
+      </View>
+      <Txt variant="small" tone="textMuted" style={styles.footer}>
+        Nobody can recover this password, so keep a copy somewhere safe.
+      </Txt>
+    </Frame>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: 24,
-  },
-  header: {
-    alignItems: "center",
-    marginBottom: 40,
-  },
-  wordmark: {
-    width: 168,
-    height: 53,
-    marginTop: 20,
-  },
-  subtitle: {
-    fontSize: 16,
-    marginTop: 8,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 8,
-    marginTop: 12,
-  },
-  passwordContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    position: "relative",
-  },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-    paddingRight: 52,
-    fontSize: 16,
-  },
-  eyeIcon: {
-    position: "absolute",
-    right: 12,
-    padding: 4,
-  },
-  requirements: {
-    marginTop: 16,
-    gap: 8,
-  },
-  requirement: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  requirementText: {
-    fontSize: 15,
-  },
-  button: {
-    borderRadius: 14,
-    padding: 16,
-    alignItems: "center",
-    marginTop: 24,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  biometricButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 12,
-    gap: 8,
-  },
-  biometricText: {
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  warningText: {
-    marginTop: 16,
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  toggleButton: {
-    marginTop: 16,
-    padding: 12,
-    alignItems: "center",
-  },
-  toggleText: {
-    fontSize: 15,
-    fontWeight: "500",
-  },
+  fill: { flex: 1 },
+  frame: { flexGrow: 1, paddingHorizontal: GUTTER, overflow: "hidden" },
+  wordmark: { width: 118, height: 37, marginLeft: -4 },
+  moon: { alignSelf: "flex-end", marginTop: 36, marginBottom: 28 },
+  next: { marginTop: 18 },
+  hint: { marginTop: 10 },
+  actions: { flexDirection: "row", gap: 12, marginTop: 20 },
+  biometric: { width: 56, height: 56, borderRadius: 28 },
+  footer: { marginTop: 14, paddingVertical: 8 },
 });

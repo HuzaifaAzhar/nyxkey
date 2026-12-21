@@ -1,53 +1,59 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
+import { useTheme } from "@/contexts/theme-context";
 
-import { Platform } from 'react-native';
-
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
-
-export const Colors = {
-  light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
-  },
-  dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
-  },
+const light = {
+  background: "#F3F6FC",
+  raised: "#FFFFFF",
+  sunken: "#E4EAF5",
+  line: "#D3DBEA",
+  text: "#0B1437",
+  textMuted: "#4C587B",
+  accent: "#0B1437",
+  onAccent: "#FFFFFF",
+  link: "#066B50",
+  danger: "#A81E3A",
+  // The moon, and the character colours in passwords
+  moonLit: "#12A880",
+  moonDark: "#CFD8E8",
+  disc: "#0B1437",
+  digit: "#066B50",
+  symbol: "#A63F0C",
+  scrim: "rgba(11, 20, 55, 0.45)",
 };
 
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    serif: "Georgia, 'Times New Roman', serif",
-    rounded: "'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif",
-    mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
-  },
-});
+const dark: typeof light = {
+  background: "#0B1437",
+  raised: "#152050",
+  sunken: "#18245A",
+  line: "#2B386E",
+  text: "#F1F5FF",
+  textMuted: "#A9B5DA",
+  accent: "#6FF0C6",
+  onAccent: "#0B1437",
+  link: "#6FF0C6",
+  danger: "#FF9DAB",
+  moonLit: "#6FF0C6",
+  moonDark: "#2E3C78",
+  disc: "#EFFFF9",
+  digit: "#6FF0C6",
+  symbol: "#FFB48C",
+  scrim: "rgba(4, 8, 26, 0.7)",
+};
+
+export type Colors = typeof light;
+
+export const useColors = (): Colors =>
+  useTheme().actualTheme === "dark" ? dark : light;
+
+/**
+ * Atkinson Hyperlegible is drawn so similar characters (0 and O, 1, l and I)
+ * can't be confused, which matters when reading a password or typing it.
+ */
+export const Fonts = {
+  regular: "AtkinsonHyperlegibleNext_400Regular",
+  semibold: "AtkinsonHyperlegibleNext_600SemiBold",
+  bold: "AtkinsonHyperlegibleNext_800ExtraBold",
+  mono: "AtkinsonHyperlegibleMono_500Medium",
+};
+
+/** Space between the screen edge and content */
+export const GUTTER = 24;

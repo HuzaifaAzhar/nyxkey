@@ -1,5 +1,5 @@
-import { useThemeColors } from "@/hooks/use-theme-colors";
-import React, { useEffect, useRef } from "react";
+import { useColors } from "@/constants/theme";
+import React, { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, View } from "react-native";
 
 const circle = (radius: number, x: number, y: number) => ({
@@ -12,31 +12,35 @@ const circle = (radius: number, x: number, y: number) => ({
 });
 
 /**
- * The Nyxkey mark: a crescent and the disc that completes it. The disc slides
- * into place when the mark appears, like a lock closing.
+ * The Nyxkey mark: a crescent and the disc that completes it.
  * Proportions match assets/brand/mark.svg.
+ * @param closed - 0 leaves the disc outside, 1 slides it into place
  */
-export function BrandMark({ size }: { size: number }) {
-  const colors = useThemeColors();
-  const slide = useRef(new Animated.Value(1)).current;
+export function BrandMark({
+  size,
+  closed = 1,
+}: {
+  size: number;
+  closed?: number;
+}) {
+  const colors = useColors();
+  const [gap] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (!mounted) return;
-      Animated.timing(slide, {
-        toValue: 0,
-        duration: reduceMotion ? 0 : 700,
-        delay: reduceMotion ? 0 : 250,
+    let current = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
+      if (!current) return;
+      Animated.timing(gap, {
+        toValue: 1 - closed,
+        duration: reduceMotion ? 0 : 600,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
     });
     return () => {
-      mounted = false;
-      slide.stopAnimation();
+      current = false;
     };
-  }, [slide]);
+  }, [gap, closed]);
 
   const r = size / 2;
   const x = r + r * 0.41;
@@ -48,7 +52,7 @@ export function BrandMark({ size }: { size: number }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={[circle(r, r, r), { backgroundColor: colors.markMoon }]} />
+      <View style={[circle(r, r, r), { backgroundColor: colors.moonLit }]} />
       <View
         style={[circle(r * 0.6, x, y), { backgroundColor: colors.background }]}
       />
@@ -56,10 +60,10 @@ export function BrandMark({ size }: { size: number }) {
         style={[
           circle(r * 0.42, x, y),
           {
-            backgroundColor: colors.markDisc,
+            backgroundColor: colors.disc,
             transform: [
-              { translateX: Animated.multiply(slide, r * 0.55) },
-              { translateY: Animated.multiply(slide, -r * 0.55) },
+              { translateX: Animated.multiply(gap, -r * 0.5) },
+              { translateY: Animated.multiply(gap, -r * 0.62) },
             ],
           },
         ]}

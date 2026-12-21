@@ -1,6 +1,5 @@
 import { StorageService } from "@/services/storage";
 import { clearKeyCache } from "@/utils/encryption";
-import { router } from "expo-router";
 import React, {
     createContext,
     ReactNode,
@@ -64,9 +63,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const signup = async (password: string): Promise<boolean> => {
     try {
-      console.log("Starting signup process...");
       await StorageService.createUser(password);
-      console.log("User created successfully");
       setMasterPassword(password);
       setIsAuthenticated(true);
       setHasAccount(true);
@@ -82,7 +79,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearKeyCache();
     setIsAuthenticated(false);
     setMasterPassword(null);
-    router.replace("/auth");
   };
 
   return (
