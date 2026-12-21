@@ -122,7 +122,11 @@ jobs:
       # installs directly but can't be uploaded to Google Play.
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+        # The template's 512 MB metaspace limit is too small for the lint step.
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Check and collect APK
         run: |
