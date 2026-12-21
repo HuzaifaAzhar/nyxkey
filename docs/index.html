@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyxkey, an offline password manager for iPhone and Android</title>
+<meta name="description" content="Download Nyxkey, an open source password manager that keeps your logins in an encrypted vault on your phone. No account and no cloud.">
+<meta property="og:title" content="Nyxkey">
+<meta property="og:description" content="An offline password manager for iPhone and Android.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://huzaifaazhar.github.io/nyxkey/">
+<meta property="og:image" content="https://huzaifaazhar.github.io/nyxkey/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/next-800.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Next; font-weight: 400; src: url(fonts/next-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Next; font-weight: 600; src: url(fonts/next-600.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Next; font-weight: 800; src: url(fonts/next-800.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: NextMono; font-weight: 500; src: url(fonts/mono-500.woff2) format("woff2"); font-display: swap; }
+
+/* Same colours as constants/theme.ts in the app */
+:root {
+  --background: #f3f6fc; --sunken: #e4eaf5; --line: #d3dbea;
+  --text: #0b1437; --muted: #4c587b; --accent: #0b1437; --on-accent: #fff;
+  --link: #066b50; --lit: #12a880; --unlit: #cfd8e8; --disc: #0b1437;
+  --digit: #066b50; --symbol: #a63f0c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b1437; --sunken: #18245a; --line: #2b386e;
+    --text: #f1f5ff; --muted: #a9b5da; --accent: #6ff0c6; --on-accent: #0b1437;
+    --link: #6ff0c6; --lit: #6ff0c6; --unlit: #2e3c78; --disc: #effff9;
+    --digit: #6ff0c6; --symbol: #ffb48c;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--background); color: var(--text);
+  font: 400 1.125rem/1.55 Next, system-ui, sans-serif;
+  overflow-x: hidden;
+}
+a { color: var(--link); text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 4px; border-radius: 4px; }
+.wrap { width: min(100% - 3rem, 70rem); margin-inline: auto; }
+h1, h2 { font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+h1 { font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 1; }
+h2 { font-size: clamp(1.9rem, 4vw, 2.75rem); line-height: 1.1; }
+h3 { font-size: 1.25rem; font-weight: 600; }
+.muted { color: var(--muted); }
+
+header { display: flex; align-items: center; justify-content: space-between; padding-block: 1.5rem; position: relative; z-index: 1; }
+.wordmark { width: 8.5rem; display: block; margin-left: -0.4rem; }
+.wordmark path { stroke: var(--text); }
+
+/* Hero: the moon runs off the right edge, as it does on the unlock screen */
+.hero { position: relative; }
+.hero .wrap { min-height: min(44rem, calc(100svh - 6rem)); display: flex; flex-direction: column; justify-content: center; padding-block: 3rem 5rem; }
+.hero h1, .hero p, .downloads { position: relative; z-index: 1; }
+.hero h1 { max-width: 10em; }
+.lead { font-size: 1.3rem; line-height: 1.45; max-width: 27em; margin-top: 1.5rem; }
+.moon-hero { position: absolute; right: max(-9rem, -12vw); top: 50%; width: min(42rem, 46vw); translate: 0 -54%; overflow: visible; }
+.moon-hero .disc { animation: close 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s backwards; }
+@keyframes close { from { transform: translate(-120px, -149px); } }
+
+.downloads { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2.25rem; }
+.download {
+  display: flex; align-items: center; gap: 1rem; min-width: 16.5rem;
+  padding: 0.95rem 1.75rem; border-radius: 2.5rem;
+  background: var(--accent); color: var(--on-accent); text-decoration: none; line-height: 1.3;
+}
+.download:hover { opacity: 0.88; }
+.download:focus-visible { border-radius: 2.5rem; }
+.download svg { width: 1.5rem; flex: none; }
+.download b { display: block; font-weight: 600; font-size: 1.15rem; }
+.download span span { font-size: 0.95rem; }
+.version { margin-top: 1.25rem; }
+
+section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
+
+.strength { background: var(--sunken); }
+.strength .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2.5rem 4rem; align-items: center; }
+.strength p { max-width: 34em; margin-top: 1rem; }
+.phase { width: clamp(9rem, 22vw, 16rem); aspect-ratio: 1; border-radius: 50%; overflow: hidden; position: relative; background: var(--unlit); }
+.phase::before { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--lit); }
+.phase i { position: absolute; inset: 0; border-radius: 50%; }
+.password { grid-column: 1 / -1; font: 500 clamp(1.5rem, 4.3vw, 2.6rem)/1.35 NextMono, monospace; min-height: 2.7em; overflow-wrap: anywhere; }
+.password .digit { color: var(--digit); }
+.password .symbol { color: var(--symbol); }
+.control { grid-column: 1 / -1; display: grid; gap: 0.75rem; }
+.control label { font-weight: 600; }
+input[type=range] { width: 100%; height: 2.75rem; accent-color: var(--lit); cursor: pointer; }
+
+.screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 3.5rem); margin-top: 3rem; }
+figure img { width: 100%; height: auto; display: block; border-radius: clamp(1rem, 2.6vw, 2.25rem); border: 1px solid var(--line); }
+figcaption { margin-top: 1rem; }
+
+.install .wrap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 4rem; }
+.install h2, .note { grid-column: 1 / -1; }
+.install ol { padding-left: 1.3em; margin-top: 0.75rem; display: grid; gap: 0.6rem; }
+.note { border-top: 1px solid var(--line); padding-top: 1.5rem; max-width: 44em; }
+
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 4rem; margin-top: 2.5rem; }
+.facts dt { font-weight: 600; font-size: 1.25rem; }
+.facts dd { margin: 0.25rem 0 0; color: var(--muted); }
+
+#versions ul { list-style: none; padding: 0; margin-top: 1.5rem; }
+#versions li { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; padding-block: 1rem; border-top: 1px solid var(--line); }
+#versions li b { font-weight: 600; }
+#versions li .muted { flex: 1; }
+
+footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; }
+
+@media (max-width: 58rem) {
+  .hero .wrap { min-height: 0; padding-block: min(74vw, 21rem) 3.5rem; }
+  .moon-hero { width: 70vw; max-width: 20rem; right: -3.5rem; top: 0; translate: none; }
+}
+@media (max-width: 46rem) {
+  .download { width: 100%; }
+  .install .wrap, .facts { grid-template-columns: minmax(0, 1fr); }
+  .strength .wrap { grid-template-columns: minmax(0, 1fr); }
+  .screens { grid-template-columns: repeat(3, 72vw); overflow-x: auto; margin-inline: -1.5rem; padding-inline: 1.5rem; scroll-snap-type: x proximity; }
+  .screens figure { scroll-snap-align: center; }
+  figure img { border-radius: 1.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { .moon-hero .disc { animation: none; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <svg class="wordmark" viewBox="0 0 730 230" role="img" aria-label="Nyxkey"><g transform="translate(24 66)"><path d="M0 100V0M0 44C0 14 18 0 40 0S80 14 80 44V100M120 0L162 98M204 0L156 116C149 134 140 142 122 142M244 0L320 100M320 0L244 100M364 -48V100M432 0L364 62M391 38L436 100M467 50H561C561 20 541 0 514 0S464 22 464 50S486 100 516 100C534 100 548 92 556 79M598 0L640 98M682 0L634 116C627 134 618 142 600 142" fill="none" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+  <a href="https://github.com/HuzaifaAzhar/nyxkey">Source code</a>
+</header>
+
+<main>
+<div class="hero">
+  <svg class="moon-hero" viewBox="16 16 480 480" aria-hidden="true">
+    <mask id="bite"><rect width="512" height="512" fill="#fff"/><circle cx="354.4" cy="157.6" r="144"/></mask>
+    <circle cx="256" cy="256" r="240" fill="var(--lit)" mask="url(#bite)"/>
+    <circle class="disc" cx="354.4" cy="157.6" r="100.8" fill="var(--disc)"/>
+  </svg>
+  <div class="wrap">
+    <h1>Your passwords, kept on your phone</h1>
+    <p class="lead">Nyxkey locks your logins in an encrypted vault that opens with one master password. There is no account and no cloud.</p>
+    <div class="downloads">
+      <a class="download" href="https://github.com/HuzaifaAzhar/nyxkey/releases/latest/download/Nyxkey.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"/></svg>
+        <span><b>Download for Android</b><span>APK<span data-size="Nyxkey.apk"></span></span></span>
+      </a>
+      <a class="download" href="https://github.com/HuzaifaAzhar/nyxkey/releases/latest/download/Nyxkey-unsigned.ipa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"/></svg>
+        <span><b>Download for iPhone</b><span>IPA for sideloading<span data-size="Nyxkey-unsigned.ipa"></span></span></span>
+      </a>
+    </div>
+    <p class="version muted"><span id="version">Always the latest version</span>. <a id="notes" href="https://github.com/HuzaifaAzhar/nyxkey/releases/latest">Release notes</a></p>
+  </div>
+</div>
+
+<section class="strength">
+  <div class="wrap">
+    <div>
+      <h2>The fuller the moon, the stronger the password</h2>
+      <p>Every login in your vault shows its strength as a moon, so weak ones stand out in the list. Drag the slider to see how length changes it.</p>
+    </div>
+    <div class="phase" id="phase" role="img" aria-label="fair password"><i></i></div>
+    <p class="password" id="password" aria-hidden="true"></p>
+    <div class="control">
+      <label for="length"><span id="count">9</span> characters, <span id="label">fair</span></label>
+      <input type="range" id="length" min="4" max="40" value="9">
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What it looks like</h2>
+    <div class="screens" tabindex="0" role="group" aria-label="Screenshots">
+      <figure>
+        <picture><source srcset="img/vault-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/vault-light.webp" width="640" height="1126" loading="lazy" alt="A list of six logins, each with a moon and a copy button"></picture>
+        <figcaption>Copy a password in one tap. The clipboard is cleared after 30 seconds.</figcaption>
+      </figure>
+      <figure>
+        <picture><source srcset="img/login-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/login-light.webp" width="640" height="1126" loading="lazy" alt="A login with its password shown in large type, digits and symbols in colour"></picture>
+        <figcaption>Digits and symbols are coloured, so 0 and O don't get mixed up.</figcaption>
+      </figure>
+      <figure>
+        <picture><source srcset="img/create-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/create-light.webp" width="640" height="1126" loading="lazy" alt="Choosing a master password, with the closed moon above it"></picture>
+        <figcaption>The moon closes as your master password gets stronger.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="install">
+  <div class="wrap">
+    <h2>Install it</h2>
+    <div>
+      <h3>Android 7 or later</h3>
+      <ol>
+        <li>Download the APK on your phone and open it.</li>
+        <li>If Android asks, allow your browser to install apps.</li>
+        <li>Tap Install.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>iPhone with iOS 16.4 or later</h3>
+      <ol>
+        <li>Set up a sideloading tool: SideStore, AltStore, Sideloadly or TrollStore.</li>
+        <li>Download the IPA and open it with that tool. It signs the app for you.</li>
+        <li>If iOS asks, trust the developer profile in Settings.</li>
+      </ol>
+    </div>
+    <p class="note">Already using Nyxkey? Export an encrypted backup, then install the new version over the old one. Uninstalling the app can delete your vault.</p>
+  </div>
+</section>
+
+<section style="padding-top: 0">
+  <div class="wrap">
+    <h2>How your vault is protected</h2>
+    <dl class="facts">
+      <div><dt>Encrypted on the phone</dt><dd>AES-256-GCM, with a key made from your master password by 600,000 rounds of PBKDF2.</dd></div>
+      <div><dt>Only you have the master password</dt><dd>It isn't sent anywhere, and nobody can recover it. Keep a copy somewhere safe.</dd></div>
+      <div><dt>Biometric unlock is optional</dt><dd>If you turn it on, your phone's secure storage holds the master password and releases it after a face or fingerprint check.</dd></div>
+      <div><dt>Open source, not audited</dt><dd>Anyone can read the code, but no independent security audit has been done. Consider that before storing important passwords.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="versions" style="padding-top: 0" hidden>
+  <div class="wrap">
+    <h2>Earlier versions</h2>
+    <ul></ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="https://github.com/HuzaifaAzhar/nyxkey/releases">All releases</a>
+    <a href="https://github.com/HuzaifaAzhar/nyxkey/issues">Report a problem</a>
+    <a href="https://github.com/HuzaifaAzhar/nyxkey#readme">Documentation</a>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Latest version, sizes and older releases. The download links work without this.
+const date = (iso) => new Date(iso).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
+fetch("https://api.github.com/repos/HuzaifaAzhar/nyxkey/releases?per_page=20")
+  .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+  .then((all) => {
+    const [latest, ...older] = all.filter((r) => !r.draft && !r.prerelease);
+    if (!latest) return;
+    $("version").textContent = `Version ${latest.tag_name.replace(/^v/, "")}, released ${date(latest.published_at)}`;
+    $("notes").href = latest.html_url;
+    for (const asset of latest.assets) {
+      const el = document.querySelector(`[data-size="${CSS.escape(asset.name)}"]`);
+      if (el) el.textContent = `, ${Math.round(asset.size / 1e6)} MB`;
+    }
+    for (const release of older) {
+      const li = document.createElement("li");
+      const name = document.createElement("b");
+      name.textContent = release.tag_name.replace(/^v/, "");
+      const when = document.createElement("span");
+      when.className = "muted";
+      when.textContent = date(release.published_at);
+      li.append(name, when);
+      for (const asset of release.assets) {
+        const a = document.createElement("a");
+        a.href = asset.browser_download_url;
+        a.textContent = asset.name.endsWith(".apk") ? "Android" : "iPhone";
+        li.append(a);
+      }
+      document.querySelector("#versions ul").append(li);
+    }
+    $("versions").hidden = older.length === 0;
+  })
+  .catch(() => {});
+
+// Strength demo: a random password, scored like utils/strength.ts in the app
+const groups = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789", "!@#$%^&*()_+-=[]{}|;:,.<>?"];
+const pick = (chars) => chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length];
+// One of each kind first, so even the shortest sample uses the same mix
+const sample = [...groups.map(pick), ...Array.from({ length: 36 }, () => pick(groups.join("")))];
+const kind = (c) => (/\d/.test(c) ? "digit" : /[a-z]/i.test(c) ? "" : "symbol");
+
+const draw = () => {
+  const n = Number($("length").value);
+  const bits = n * Math.log2(92);
+  const phase = Math.max(0.12, Math.min(1, bits / 90));
+  const label = bits < 45 ? "weak" : bits < 70 ? "fair" : "strong";
+  $("password").replaceChildren(...sample.slice(0, n).map((c) => {
+    const span = document.createElement("span");
+    span.className = kind(c);
+    span.textContent = c;
+    return span;
+  }));
+  $("count").textContent = n;
+  $("label").textContent = label;
+  $("length").setAttribute("aria-valuetext", `${n} characters, ${label}`);
+  $("phase").setAttribute("aria-label", `${label} password`);
+  const shade = $("phase").firstElementChild;
+  shade.style.background = phase > 0.5 ? "var(--lit)" : "var(--unlit)";
+  shade.style.transform = `scaleX(${Math.abs(phase * 2 - 1)})`;
+};
+$("length").addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

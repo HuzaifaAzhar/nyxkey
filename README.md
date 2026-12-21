@@ -6,6 +6,8 @@
 
 [![Build apps](https://github.com/HuzaifaAzhar/nyxkey/actions/workflows/build.yml/badge.svg)](https://github.com/HuzaifaAzhar/nyxkey/actions/workflows/build.yml)
 
+**[Download Nyxkey](https://huzaifaazhar.github.io/nyxkey/)**
+
 An offline password manager for iOS and Android, built with Expo and React Native. Your vault is encrypted with a master password and kept on your device. There is no account and no cloud sync.
 
 <p align="center">
@@ -26,7 +28,7 @@ An offline password manager for iOS and Android, built with Expo and React Nativ
 
 ## Install
 
-Download the latest files from [Releases](https://github.com/HuzaifaAzhar/nyxkey/releases).
+Download the latest version from the [Nyxkey website](https://huzaifaazhar.github.io/nyxkey/) or from [Releases](https://github.com/HuzaifaAzhar/nyxkey/releases).
 
 | Platform | File | How to install |
 |---|---|---|
@@ -70,6 +72,7 @@ assets/         App icons, plus logo sources in assets/brand
 app/            Screens (Expo Router): auth, vault, login, settings
 components/     Shared UI components
 constants/      Colours and fonts
+docs/           Download website (GitHub Pages)
 contexts/       Authentication, vault and theme state
 services/       Vault storage, biometrics, import and export
 tests/          Unit tests and native module mocks
@@ -90,6 +93,10 @@ git push origin v1.1.1
 ```
 
 The workflow creates the GitHub release and attaches both files. The APK is signed with Expo's default debug key, so it can't be uploaded to Google Play.
+
+### Website
+
+GitHub Pages serves [`docs/`](docs) from `master`. The page reads the version and file sizes from the latest GitHub release, so it needs no changes when you publish one. Keep the file names `Nyxkey.apk` and `Nyxkey-unsigned.ipa`, because the download buttons link to them.
 
 ## Security
 
