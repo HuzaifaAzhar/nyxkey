@@ -83,12 +83,12 @@ jobs:
           tail -60 build/xcodebuild.log || true
 
       - name: Package IPA
-        run: bash scripts/package-ipa.sh build/App.xcarchive build/JayzPasswordManager-unsigned.ipa
+        run: bash scripts/package-ipa.sh build/App.xcarchive build/Nyxkey-unsigned.ipa
 
       - uses: actions/upload-artifact@v7
         with:
-          name: JayzPasswordManager-unsigned-ipa
-          path: build/JayzPasswordManager-unsigned.ipa
+          name: Nyxkey-unsigned-ipa
+          path: build/Nyxkey-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 
@@ -128,15 +128,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          cp android/app/build/outputs/apk/release/app-release.apk build/JayzPasswordManager.apk
-          unzip -l build/JayzPasswordManager.apk | grep assets/index.android.bundle
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs build/JayzPasswordManager.apk
-          ls -lh build/JayzPasswordManager.apk
+          cp android/app/build/outputs/apk/release/app-release.apk build/Nyxkey.apk
+          unzip -l build/Nyxkey.apk | grep assets/index.android.bundle
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs build/Nyxkey.apk
+          ls -lh build/Nyxkey.apk
 
       - uses: actions/upload-artifact@v7
         with:
-          name: JayzPasswordManager-apk
-          path: build/JayzPasswordManager.apk
+          name: Nyxkey-apk
+          path: build/Nyxkey.apk
           if-no-files-found: error
           retention-days: 30
 

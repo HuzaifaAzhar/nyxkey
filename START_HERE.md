@@ -1,4 +1,4 @@
-# 🎯 SecurePass - Project Complete!
+# 🎯 Nyxkey - Project Complete!
 
 ## 🏆 Mission Accomplished
 
@@ -24,7 +24,7 @@ Your **complete, secure, locally-encrypted password manager** is ready to use!
 ### 📁 Project Structure
 
 ```
-SecurePass/
+Nyxkey/
 ├── 📱 App Screens
 │   ├── app/auth.tsx                 (Authentication)
 │   ├── app/password-manager.tsx     (Main screen)
@@ -287,7 +287,7 @@ npm start
 ### Import fails
 
 - ✅ Verify file is valid JSON
-- ✅ Ensure file is from SecurePass export
+- ✅ Ensure file is from Nyxkey export
 - ✅ Try exporting again if corrupted
 
 ---
@@ -450,4 +450,4 @@ npm run lint
 ---
 
 _Documentation last updated: January 30, 2026_
-_SecurePass v1.0 - Built with ❤️ and security in mind_
+_Nyxkey v1.0 - Built with ❤️ and security in mind_

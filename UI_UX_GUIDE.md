@@ -1,4 +1,4 @@
-# 🎨 SecurePass - UI/UX Overview
+# 🎨 Nyxkey - UI/UX Overview
 
 ## App Flow Diagram
 
@@ -64,7 +64,7 @@
 \`\`\`
 ┌─────────────────────────────────────────┐
 │ │
-│ 🛡️ SecurePass │
+│ 🛡️ Nyxkey │
 │ │
 │ Create your secure vault │
 │ │
@@ -249,7 +249,7 @@
 │ │ Permanently delete everything │ │
 │ └───────────────────────────────────┘ │
 │ │
-│ SecurePass v1.0 │
+│ Nyxkey v1.0 │
 │ Made with ❤️ for your security │
 │ │
 └─────────────────────────────────────────┘

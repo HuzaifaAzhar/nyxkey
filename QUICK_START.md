@@ -1,4 +1,4 @@
-# SecurePass - Quick Start Guide
+# Nyxkey - Quick Start Guide
 
 ## 🚀 Getting Started in 3 Steps
 

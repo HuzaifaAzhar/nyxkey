@@ -1,4 +1,4 @@
-# 🚀 SecurePass - Command Reference
+# 🚀 Nyxkey - Command Reference
 
 Quick reference for all available commands and scripts.
 
@@ -499,7 +499,7 @@ npm run storybook
 
 ## 🎯 Project-Specific Commands
 
-### SecurePass Specific
+### Nyxkey Specific
 
 ```bash
 # Start fresh development

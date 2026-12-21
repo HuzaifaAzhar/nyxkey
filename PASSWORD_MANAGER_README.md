@@ -1,4 +1,4 @@
-# SecurePass - Local Password Manager
+# Nyxkey - Local Password Manager
 
 A highly secure, locally-encrypted password manager built with React Native and Expo. All your passwords are encrypted with AES-256 encryption and stored securely on your device.
 
@@ -194,7 +194,7 @@ This is a personal security tool. Feel free to fork and customize for your needs
 
 ### Import Fails
 
-- Ensure the JSON file is from a valid SecurePass export
+- Ensure the JSON file is from a valid Nyxkey export
 - Check that the file hasn't been corrupted
 - Try exporting again if issues persist
 

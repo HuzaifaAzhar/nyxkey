@@ -106,7 +106,7 @@ Your password manager now has a robust data protection system that **prevents cl
 ### Test 3: External Clear Attempt
 
 1. Create account with data
-2. Go to device Settings → Apps → Jayz Password Manager
+2. Go to device Settings → Apps → Nyxkey
 3. Try to clear app data/storage
 4. Reopen app
 5. ✅ Data protection should have prevented unauthorized clearing

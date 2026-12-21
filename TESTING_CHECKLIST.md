@@ -1,4 +1,4 @@
-# ✅ SecurePass Testing Checklist
+# ✅ Nyxkey Testing Checklist
 
 Use this checklist to thoroughly test your password manager app.
 

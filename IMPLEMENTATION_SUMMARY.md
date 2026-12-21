@@ -1,4 +1,4 @@
-# 🎉 SecurePass Password Manager - Implementation Complete!
+# 🎉 Nyxkey Password Manager - Implementation Complete!
 
 ## ✅ What Has Been Built
 

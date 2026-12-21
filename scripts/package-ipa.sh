@@ -9,6 +9,7 @@
 set -euo pipefail
 ARCHIVE="$1"
 OUTPUT="$2"
+# Keep this value: a different prefix would lock existing installs out of their vault.
 TEAM="${TEAM_PREFIX:-JAYZ000001}"
 
 WORK=$(mktemp -d)
